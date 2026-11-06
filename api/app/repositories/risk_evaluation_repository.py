@@ -181,7 +181,9 @@ class RiskEvaluationRepository:
             events = bucket["events"]
             key = event_type.value if hasattr(event_type, "value") else str(event_type)
             # An event type should only contribute once per assessment.
-            events[key] = max(int(score_impact), int(events.get(key, 0)))
+            # Sum like production scoring does; max(..., 0) used to erase
+            # negative trust signals from the replay.
+            events[key] = int(events.get(key, 0)) + int(score_impact)
 
         pairs: dict[tuple[str, str], dict[str, float | int]] = {}
         for bucket in per_assessment.values():
@@ -260,7 +262,9 @@ class RiskEvaluationRepository:
             )
             events = bucket["events"]
             key = event_type.value if hasattr(event_type, "value") else str(event_type)
-            events[key] = max(int(score_impact), int(events.get(key, 0)))
+            # Sum like production scoring does; max(..., 0) used to erase
+            # negative trust signals from the replay.
+            events[key] = int(events.get(key, 0)) + int(score_impact)
 
         return [
             {

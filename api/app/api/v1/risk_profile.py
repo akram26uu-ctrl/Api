@@ -1,15 +1,18 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import (
     get_database,
     require_api_scope,
+    require_shared_config_write,
+    SHARED_CONFIG_SCOPE_HEADER,
 )
 from app.models.merchant import Merchant
 from app.repositories.risk_profile_repository import (
     RiskProfileRepository,
 )
 from app.schemas.risk_profile import RiskProfileResponse, RiskProfileUpdate
+from app.services.audit_service import AuditService
 from app.services.risk_service import RiskService
 
 
@@ -116,7 +119,27 @@ def profile_to_response(
         max_score=profile.max_score,
 
         is_active=profile.is_active,
+        version=int(profile.version),
+        **{field: getattr(profile, field) for field in EXPOSED_SIGNAL_WEIGHTS},
     )
+
+
+EXPOSED_SIGNAL_WEIGHTS = (
+    "tor_score",
+    "bot_activity_score",
+    "high_ip_reputation_score",
+    "duplicate_order_score",
+    "burst_ip_score",
+    "customer_velocity_score",
+    "phone_velocity_score",
+    "device_velocity_score",
+    "multiple_customers_same_address_score",
+    "multiple_customers_same_device_score",
+    "unusual_quantity_score",
+    "unusual_value_score",
+    "identity_cluster_score",
+    "strong_identity_combination_score",
+)
 
 
 @router.get(
@@ -124,6 +147,7 @@ def profile_to_response(
     response_model=RiskProfileResponse,
 )
 def get_risk_profile(
+    response: Response,
     db: Session = Depends(get_database),
     api_key = Depends(require_api_scope("risk_profile:read")),
 ):
@@ -151,25 +175,51 @@ def get_risk_profile(
         # instance during response serialization).
         db.commit()
 
+    response.headers[SHARED_CONFIG_SCOPE_HEADER] = "merchant"
     return profile_to_response(profile)
 
 @router.patch("", response_model=RiskProfileResponse)
 def update_risk_profile(
     data: RiskProfileUpdate,
+    response: Response,
     db: Session = Depends(get_database),
-    api_key = Depends(require_api_scope("risk_profile:write")),
+    api_key = Depends(require_shared_config_write("risk_profile:write")),
 ):
     profile = RiskProfileRepository(db).get_by_merchant_id(api_key.merchant_id)
     if profile is None:
         profile = RiskService(db)._get_or_create_profile(api_key.merchant_id)
         db.commit()
     values = data.model_dump(exclude_none=True)
+    # Risk profiles hold numeric weights/thresholds and flags only; no secrets.
+    before = {field: _audit_value(getattr(profile, field)) for field in values}
     for field, value in values.items():
         setattr(profile, field, value)
     # Validate the final pair, not just the individual deltas, so a combined
     # review/reject update can never persist an inverted threshold pair.
     if profile.review_threshold >= profile.reject_threshold:
+        db.rollback()
         raise HTTPException(422, "review_threshold must be lower than reject_threshold")
-    profile.version = int(profile.version) + 1
+    changed = sorted(f for f in values if before[f] != _audit_value(getattr(profile, f)))
+    previous_version = int(profile.version)
+    profile.version = previous_version + 1
+    AuditService(db).record(
+        action="risk_profile.updated", resource_type="risk_profile", resource_id=profile.id,
+        merchant_id=api_key.merchant_id, api_key_id=api_key.id, environment=api_key.environment,
+        metadata={
+            "fields": changed,
+            "before": {f: before[f] for f in changed},
+            "after": {f: _audit_value(getattr(profile, f)) for f in changed},
+            "previous_version": previous_version,
+            "version": profile.version,
+            "scope": "merchant",
+        },
+    )
     db.commit(); db.refresh(profile)
+    response.headers[SHARED_CONFIG_SCOPE_HEADER] = "merchant"
     return profile_to_response(profile)
+
+
+def _audit_value(value):
+    if isinstance(value, (bool, int, float, str)) or value is None:
+        return value
+    return str(value)

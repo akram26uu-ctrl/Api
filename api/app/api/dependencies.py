@@ -186,6 +186,27 @@ def require_api_scope(scope: str):
     return dependency
 
 
+SHARED_CONFIG_SCOPE_HEADER = "X-Ordium-Config-Scope"
+
+
+def require_shared_config_write(scope: str):
+    """Scope check for settings shared by TEST and LIVE (merchant- or store-wide).
+
+    Those settings drive LIVE decisions, so a TEST credential must never change
+    them. The dashboard writes them with the session's LIVE key.
+    """
+    scoped = require_api_scope(scope)
+
+    def dependency(api_key: ApiKey = Depends(scoped)) -> ApiKey:
+        if api_key.environment != "live":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="shared_setting_requires_live_key",
+            )
+        return api_key
+    return dependency
+
+
 def get_current_live_api_key(
     api_key: ApiKey = Depends(get_current_rate_limited_api_key),
 ) -> ApiKey:

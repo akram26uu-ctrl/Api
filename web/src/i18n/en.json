@@ -206,7 +206,7 @@
     "stat_uptime": "Telemetry reported by the service",
     "stat_uptime_label": "Availability",
     "hud_right": "Signals: resolving relationships",
-    "legend_default": "Default thresholds · configurable per store",
+    "legend_default": "Default thresholds · configurable per account (all stores)",
     "hud_left": "Risk core · illustrative visualization"
   },
   "identity": {

@@ -208,7 +208,7 @@
     "stat_uptime_label": "Disponibilité",
     "hud_left": "Noyau de risque · visualisation illustrative",
     "hud_right": "Signaux : résolution des relations",
-    "legend_default": "Seuils par défaut · configurables par boutique"
+    "legend_default": "Seuils par défaut · configurables au niveau du compte (toutes les boutiques)"
   },
   "identity": {
     "badge": "INTELLIGENCE GRAPHE MULTI-ENTITÉS",

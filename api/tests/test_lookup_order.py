@@ -78,7 +78,7 @@ def test_replay_of_record_without_expiry_returns_saved_response():
         data, key = _data(f"lk-{uuid4()}"), f"idem-{uuid4()}"
         first = service.create_order(merchant_id=merchant.id, data=data, api_key=api_key,
                                      store_id=api_key.store_id, idempotency_key=key, ip_address="41.100.1.3")
-        record = service.idempotency_repository.get(merchant.id, "live", key)
+        record = service.idempotency_repository.get(merchant.id, "live", key, api_key.store_id)
         record.expires_at = None
         db.commit()
         replay = service.create_order(merchant_id=merchant.id, data=data, api_key=api_key,

@@ -196,7 +196,8 @@ def test_stock_status_values(ctx):
     db.add(order)
     db.commit()
     svc = InventoryService(db)
-    assert svc.is_low(low) is True and svc.is_low(ok) is False
+    # TEST sales and TEST carrier stock are evaluated in the TEST environment.
+    assert svc.is_low(low, environment="test") is True and svc.is_low(ok, environment="test") is False
     r = client.get(f"/api/v1/inventory/stock?store_id={store_id}", headers=h)
     assert r.status_code == 200, r.text
     by = {row["sku"]: row for row in r.json()}

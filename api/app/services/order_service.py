@@ -94,7 +94,7 @@ class OrderService:
             # inside the transaction.
             if idempotency_key is not None:
                 # get() already drops expired records.
-                pending = self.idempotency_repository.get(merchant_id, environment, idempotency_key)
+                pending = self.idempotency_repository.get(merchant_id, environment, idempotency_key, store_id)
                 if pending is not None and pending.order_id is not None:
                     return self._replay_or_reject(pending, request_hash)
             if self.order_repository.get_by_external_id(
@@ -122,7 +122,7 @@ class OrderService:
                     environment,
                     now,
                 )
-                existing = self.idempotency_repository.get(merchant_id, environment, idempotency_key)
+                existing = self.idempotency_repository.get(merchant_id, environment, idempotency_key, store_id)
                 if existing is not None:
                     # A record without a committed order is stale/incomplete. This can
                     # happen after an interrupted request and must not permanently
@@ -140,6 +140,7 @@ class OrderService:
                             response_body={},
                             merchant_id=merchant_id,
                             environment=environment,
+                            store_id=store_id,
                             api_key_id=api_key.id if api_key else None,
                             idempotency_key=idempotency_key,
                             request_hash=request_hash,
@@ -149,7 +150,7 @@ class OrderService:
                     )
                 except IntegrityError:
                     self.db.rollback()
-                    existing = self.idempotency_repository.get(merchant_id, environment, idempotency_key)
+                    existing = self.idempotency_repository.get(merchant_id, environment, idempotency_key, store_id)
                     if existing is None:
                         raise
                     return self._replay_or_reject(existing, request_hash)
@@ -292,7 +293,7 @@ class OrderService:
             response_body["risk"]["shadow_mode"] = engine_decision is not risk_result.decision
 
             if idempotency_key is not None:
-                record = self.idempotency_repository.get(merchant_id, environment, idempotency_key)
+                record = self.idempotency_repository.get(merchant_id, environment, idempotency_key, store_id)
                 if record is None:
                     raise RuntimeError("Idempotency record disappeared")
                 record.order_id = order.id

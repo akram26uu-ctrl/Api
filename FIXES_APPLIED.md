@@ -33,8 +33,12 @@
 - Updated API version references to 1.5.0.
 - Updated environment examples and platform documentation.
 
-## Verification
+## Verification (historical, at the time of these fixes)
 - ORDIUM API: 93 passed, 1 skipped (optional PostgreSQL integration test; no TEST_POSTGRES_DATABASE_URL configured).
 - Control Plane: 3 passed.
 - Control Plane Alembic migrations: `0001 -> 0002` applied successfully on temporary SQLite.
+
+These numbers describe an older snapshot. Control Plane migrations now run to
+`0004_encrypted_dashboard_credentials`, and current results come from CI; see
+RELEASE_RUNBOOK.md, "Release gate".
 - TypeScript parsing/semantic check: no project-source semantic errors after filtering dependency-resolution errors; full check/build requires frontend dependencies to be installed.

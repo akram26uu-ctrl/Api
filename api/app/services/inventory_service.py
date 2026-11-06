@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Callable
 from uuid import UUID
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.models.carrier_account import CarrierAccount
@@ -251,15 +251,27 @@ class InventoryService:
             on_stock_increased(increased, self.db)
 
     # ---- low stock ------------------------------------------------------
-    def total_available(self, product_id: UUID) -> int:
+    def total_available(self, product_id: UUID, environment: str = "live") -> int:
+        """Available units for one environment.
+
+        Merchant-location stock (``warehouse_id IS NULL``) is physical and shared
+        by both environments; carrier-warehouse stock belongs to the environment
+        of the carrier account that owns the warehouse, so TEST sandbox stock never
+        inflates LIVE availability (and vice versa).
+        """
+        env_warehouses = self.db.query(CarrierWarehouse.id).join(
+            CarrierAccount, CarrierAccount.id == CarrierWarehouse.carrier_account_id).filter(
+            CarrierAccount.environment == environment)
         row = self.db.query(func.coalesce(func.sum(StockLevel.on_hand - StockLevel.reserved), 0)).filter(
-            StockLevel.product_id == product_id).scalar()
+            StockLevel.product_id == product_id,
+            or_(StockLevel.warehouse_id.is_(None), StockLevel.warehouse_id.in_(env_warehouses)),
+        ).scalar()
         return int(row or 0)
 
-    def daily_averages(self, store_id: UUID) -> dict[str, float]:
+    def daily_averages(self, store_id: UUID, environment: str = "live") -> dict[str, float]:
         since = datetime.now(timezone.utc) - timedelta(days=SALES_WINDOW_DAYS)
         rows = self.db.query(OrderItem.sku, OrderItem.quantity).join(Order, Order.id == OrderItem.order_id).filter(
-            Order.store_id == store_id, Order.created_at >= since,
+            Order.store_id == store_id, Order.environment == environment, Order.created_at >= since,
             Order.status.in_([OrderStatus.SHIPPED, OrderStatus.DELIVERED])).all()
         totals: dict[str, int] = defaultdict(int)
         for sku, qty in rows:
@@ -268,14 +280,14 @@ class InventoryService:
                 totals[key] += qty
         return {k: v / SALES_WINDOW_DAYS for k, v in totals.items()}
 
-    def is_low(self, product: Product, averages: dict[str, float] | None = None) -> bool:
+    def is_low(self, product: Product, averages: dict[str, float] | None = None, environment: str = "live") -> bool:
         from app.services.shipping_settings_service import ShippingSettingsService
         if averages is None:
-            averages = self.daily_averages(product.store_id)
+            averages = self.daily_averages(product.store_id, environment)
         avg = averages.get(self.normalize_sku(product.sku) or "", 0)
         if avg <= 0:
             return False
-        available = self.total_available(product.id)
+        available = self.total_available(product.id, environment)
         if available <= 0:
             return False
         days = ShippingSettingsService(self.db).get_or_default(product.store_id).low_stock_days

@@ -1,7 +1,7 @@
 import hashlib
 import secrets
 import base64
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, MultiFernet
 from datetime import datetime, timedelta, timezone
 from fastapi import Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
@@ -20,10 +20,21 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def _fernet() -> Fernet:
-    raw = settings.session_encryption_key.encode("utf-8")
-    key = base64.urlsafe_b64encode(hashlib.sha256(raw).digest())
-    return Fernet(key)
+def _derive_fernet(secret: str) -> Fernet:
+    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(secret.encode("utf-8")).digest()))
+
+
+def _fernet() -> MultiFernet:
+    """Encrypts the dashboard API keys stored on sessions.
+
+    Rotation: put the new key in SESSION_ENCRYPTION_KEY and the old one in
+    SESSION_ENCRYPTION_KEY_PREVIOUS; existing sessions keep decrypting. Sessions
+    are short-lived, so once they have expired (or users re-login, which
+    re-issues dashboard keys) the previous key can be dropped.
+    """
+    previous = [k.strip() for k in settings.session_encryption_key_previous.split(",") if k.strip()]
+    keys = [settings.session_encryption_key, *[k for k in previous if k != settings.session_encryption_key]]
+    return MultiFernet([_derive_fernet(k) for k in keys])
 
 def _encrypt_dashboard_key(value: str | None) -> bytes | None:
     return _fernet().encrypt(value.encode("utf-8")) if value else None

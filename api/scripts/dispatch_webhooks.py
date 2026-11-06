@@ -5,12 +5,16 @@ revalidates the destination immediately before delivery.
 """
 from __future__ import annotations
 
+import http.client
 import json
 import logging
+import socket
+import ssl
 import time
 from datetime import datetime, timedelta, timezone
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.error import URLError
+from urllib.parse import urlparse
+from urllib.request import HTTPRedirectHandler
 
 from sqlalchemy import or_, select
 
@@ -30,6 +34,70 @@ FAILURE_ALERT_WINDOW = timedelta(hours=6)
 class _NoRedirectHandler(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         raise RuntimeError("Webhook redirects are not allowed")
+
+
+class _PinnedHTTPConnection(http.client.HTTPConnection):
+    """HTTP connection that dials a pre-validated IP instead of re-resolving the host.
+
+    The Host header still carries the original hostname, so virtual hosting works.
+    """
+
+    def __init__(self, host: str, pinned_ip: str, port: int | None = None, timeout: float = 10):
+        super().__init__(host, port=port, timeout=timeout)
+        self._pinned_ip = pinned_ip
+
+    def connect(self):
+        self.sock = socket.create_connection((self._pinned_ip, self.port), self.timeout)
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPS connection to a pre-validated IP.
+
+    TLS uses the original hostname for SNI and certificate hostname verification,
+    with the default (verifying) context. Closes the DNS-rebinding window between
+    validation and connect.
+    """
+
+    def __init__(self, host: str, pinned_ip: str, port: int | None = None, timeout: float = 10,
+                 context: ssl.SSLContext | None = None):
+        context = context or ssl.create_default_context()
+        super().__init__(host, port=port, timeout=timeout, context=context)
+        self._pinned_ip = pinned_ip
+        self._tls_context = context
+
+    def connect(self):
+        raw = socket.create_connection((self._pinned_ip, self.port), self.timeout)
+        try:
+            self.sock = self._tls_context.wrap_socket(raw, server_hostname=self.host)
+        except Exception:
+            raw.close()
+            raise
+
+
+def _open_pinned(url: str, pinned_ip: str, body: bytes, headers: dict[str, str], timeout: float = 10) -> int:
+    """POST to ``url`` over a connection pinned to ``pinned_ip``; returns the HTTP status.
+
+    Redirects are never followed: a 3xx is returned as a non-2xx status, so a
+    redirect target never receives the signed payload and never needs revalidation.
+    """
+    parsed = urlparse(url)
+    host = parsed.hostname or ""
+    path = parsed.path or "/"
+    if parsed.query:
+        path = f"{path}?{parsed.query}"
+    if parsed.scheme == "https":
+        conn: http.client.HTTPConnection = _PinnedHTTPSConnection(host, pinned_ip, port=parsed.port, timeout=timeout)
+    elif parsed.scheme == "http":
+        conn = _PinnedHTTPConnection(host, pinned_ip, port=parsed.port, timeout=timeout)
+    else:
+        raise ValueError("Invalid webhook URL")
+    try:
+        conn.request("POST", path, body=body, headers=headers)
+        response = conn.getresponse()
+        response.read(65536)
+        return response.status
+    finally:
+        conn.close()
 
 
 def _backoff(attempts: int) -> int:
@@ -61,36 +129,27 @@ def _claim_one(db):
 
 def _deliver(delivery: WebhookDelivery) -> tuple[bool, str | None]:
     endpoint = delivery.endpoint
-    # Re-resolve and validate immediately before opening the connection.
-    WebhookService(None).validate_delivery_target(endpoint.url)
+    # Resolve and validate once, then connect to exactly that address so a DNS
+    # answer that changes between validation and connect cannot redirect us.
+    pinned_ip = WebhookService(None).validate_delivery_target(endpoint.url)
     timestamp = int(time.time())
     signature = WebhookService(None).sign(endpoint, delivery.payload, timestamp)
     body = json.dumps(delivery.payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    req = Request(
-        endpoint.url,
-        data=body,
-        method="POST",
-        headers={
-            "Content-Type": "application/json",
-            "User-Agent": "ORDIUM-Webhook/1.0",
-            "X-ORDIUM-Event": delivery.event_type,
-            "X-ORDIUM-Event-ID": str(delivery.event_id),
-            "X-ORDIUM-Delivery-ID": str(delivery.id),
-            "X-ORDIUM-Signature": signature,
-        },
-    )
-    opener = build_opener(_NoRedirectHandler())
+    headers = {
+        "Content-Type": "application/json",
+        "User-Agent": "ORDIUM-Webhook/1.0",
+        "X-ORDIUM-Event": delivery.event_type,
+        "X-ORDIUM-Event-ID": str(delivery.event_id),
+        "X-ORDIUM-Delivery-ID": str(delivery.id),
+        "X-ORDIUM-Signature": signature,
+    }
     try:
-        with opener.open(req, timeout=10) as response:
-            code = response.getcode()
-            if 200 <= code < 300:
-                return True, None
-            return False, f"HTTP {code}"
-    except HTTPError as exc:
-        return False, f"HTTP {exc.code}"
-    except (URLError, TimeoutError, OSError, RuntimeError, ValueError) as exc:
+        code = _open_pinned(endpoint.url, pinned_ip, body, headers, timeout=10)
+    except (URLError, TimeoutError, OSError, http.client.HTTPException, RuntimeError, ValueError) as exc:
         return False, type(exc).__name__
-
+    if 200 <= code < 300:
+        return True, None
+    return False, f"HTTP {code}"
 
 
 def _notify_failed(db, delivery: WebhookDelivery, error: str | None) -> None:

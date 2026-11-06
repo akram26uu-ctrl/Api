@@ -50,6 +50,23 @@ class RiskProfileResponse(BaseModel):
     review_threshold: int
     reject_threshold: int
     max_score: int
+    # Signal weights added to the public contract; optional so older clients and
+    # fixtures that build this model keep working.
+    tor_score: int | None = None
+    bot_activity_score: int | None = None
+    high_ip_reputation_score: int | None = None
+    duplicate_order_score: int | None = None
+    burst_ip_score: int | None = None
+    customer_velocity_score: int | None = None
+    phone_velocity_score: int | None = None
+    device_velocity_score: int | None = None
+    multiple_customers_same_address_score: int | None = None
+    multiple_customers_same_device_score: int | None = None
+    unusual_quantity_score: int | None = None
+    unusual_value_score: int | None = None
+    identity_cluster_score: int | None = None
+    strong_identity_combination_score: int | None = None
+    version: int | None = None
 
     is_active: bool
 
@@ -71,6 +88,22 @@ class RiskProfileUpdate(BaseModel):
     low_quality_identity_score: int | None = Field(default=None, ge=0, le=100)
     suspicious_phone_score: int | None = Field(default=None, ge=0, le=100)
     address_location_mismatch_score: int | None = Field(default=None, ge=0, le=100)
+    # Signal weights. Counts, windows and cross-merchant reputation thresholds stay
+    # internal: they need data review before a merchant can change them safely.
+    tor_score: int | None = Field(default=None, ge=0, le=100)
+    bot_activity_score: int | None = Field(default=None, ge=0, le=100)
+    high_ip_reputation_score: int | None = Field(default=None, ge=0, le=100)
+    duplicate_order_score: int | None = Field(default=None, ge=0, le=100)
+    burst_ip_score: int | None = Field(default=None, ge=0, le=100)
+    customer_velocity_score: int | None = Field(default=None, ge=0, le=100)
+    phone_velocity_score: int | None = Field(default=None, ge=0, le=100)
+    device_velocity_score: int | None = Field(default=None, ge=0, le=100)
+    multiple_customers_same_address_score: int | None = Field(default=None, ge=0, le=100)
+    multiple_customers_same_device_score: int | None = Field(default=None, ge=0, le=100)
+    unusual_quantity_score: int | None = Field(default=None, ge=0, le=100)
+    unusual_value_score: int | None = Field(default=None, ge=0, le=100)
+    identity_cluster_score: int | None = Field(default=None, ge=0, le=100)
+    strong_identity_combination_score: int | None = Field(default=None, ge=0, le=100)
 
     @model_validator(mode="after")
     def validate_thresholds(self):

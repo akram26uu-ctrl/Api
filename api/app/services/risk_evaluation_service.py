@@ -183,14 +183,35 @@ class RiskEvaluationService:
         minimum_samples: int = 50,
         weight_multipliers: tuple[float, ...] = (0.75, 0.9, 1.1, 1.25),
         max_signal_candidates: int = 10,
+        max_score: int = 100,
     ) -> dict[str, object]:
         """Replay persisted event evidence without mutating production rules.
 
         This is intentionally an event-replay backtest, not a full rule-engine
         re-execution. It is suitable for evidence-based calibration because each
         historical assessment already contains the signal impacts that were used
-        at decision time.
+        at decision time. Re-scored rows go through the production scorer
+        (``RiskService.score_event_impacts``: group caps, negative trust
+        signals, ``max_score``), and every candidate reports the full
+        allow/review/reject split, so results are production-equivalent for
+        the persisted events. Signals never persisted (zero impact at the time)
+        cannot be replayed; ``replay_consistency`` reports any drift.
         """
+        from app.services.risk_service import RiskService
+
+        def rescore(events: dict) -> int:
+            return RiskService.score_event_impacts(events, max_score)
+
+        def decisions(rows: list[dict], review: int, reject: int) -> dict[str, int]:
+            counts = {"allow": 0, "review": 0, "reject": 0}
+            for row in rows:
+                counts[RiskService.decision_for_score(int(row["score"]), review, reject)] += 1
+            return counts
+
+        consistent = sum(
+            1 for row in evaluations
+            if rescore(dict(row.get("events", {}))) == int(row.get("final_score", 0))
+        )
         baseline_rows = [
             {**row, "score": min(100, max(0, int(row.get("final_score", 0))))}
             for row in evaluations
@@ -214,6 +235,8 @@ class RiskEvaluationService:
                     "review_threshold": review,
                     "reject_threshold": reject,
                     "operating_point": op,
+                    "reject_operating_point": RiskEvaluationService.backtest_operating_point(baseline_rows, reject),
+                    "decisions": decisions(baseline_rows, review, reject),
                 })
 
         # Candidate signals are selected by sufficient support and contribution.
@@ -241,15 +264,15 @@ class RiskEvaluationService:
                 delta_sum = 0
                 for row in evaluations:
                     events = dict(row.get("events", {}))
-                    old = int(row.get("final_score", 0))
-                    raw = sum(max(0, int(v)) for v in events.values())
-                    adjusted_raw = raw + (max(0, int(events.get(event_type, 0))) * (multiplier - 1.0))
-                    score = min(100, max(0, round(adjusted_raw)))
+                    old = rescore(events)
+                    adjusted = {**events, event_type: round(int(events.get(event_type, 0)) * multiplier)}
+                    score = rescore(adjusted)
                     if score != old:
                         changed += 1
                     delta_sum += score - old
                     rows.append({"score": score, "actual_bad": bool(row.get("actual_bad", False))})
                 op = RiskEvaluationService.backtest_operating_point(rows, review_threshold)
+                reject_op = RiskEvaluationService.backtest_operating_point(rows, reject_threshold)
                 improves = float(op["f1_score"]) > baseline_f1
                 guardrails = (
                     float(op["false_positive_rate"]) <= baseline_fpr + 0.05
@@ -262,6 +285,8 @@ class RiskEvaluationService:
                     "changed_orders": changed,
                     "average_score_delta": round(delta_sum / len(rows), 6) if rows else 0.0,
                     "operating_point": op,
+                    "reject_operating_point": reject_op,
+                    "decisions": decisions(rows, review_threshold, reject_threshold),
                     "improves_f1": improves,
                     "guardrails_pass": guardrails,
                     "advisory": True,
@@ -286,6 +311,13 @@ class RiskEvaluationService:
             "evaluated_orders": len(evaluations),
             "minimum_samples": minimum_samples,
             "baseline": baseline,
+            "baseline_reject": RiskEvaluationService.backtest_operating_point(baseline_rows, reject_threshold),
+            "baseline_decisions": decisions(baseline_rows, review_threshold, reject_threshold),
+            "scoring": "production",
+            "replay_consistency": {
+                "evaluated_orders": len(evaluations),
+                "matching_production_score": consistent,
+            },
             "threshold_candidates": threshold_candidates,
             "weight_candidates": weight_candidates,
             "calibration_recommendations": recommendations,

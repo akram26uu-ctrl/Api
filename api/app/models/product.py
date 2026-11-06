@@ -31,6 +31,9 @@ class ProductCarrierLink(Base):
     __tablename__ = "product_carrier_links"
     __table_args__ = (
         UniqueConstraint("product_id", "carrier_account_id", name="uq_product_carrier_links"),
+        # One carrier product maps to exactly one ORDIUM product per carrier account;
+        # the stock importer keys links by external_product_id.
+        Index("uq_product_carrier_links_account_external", "carrier_account_id", "external_product_id", unique=True),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)

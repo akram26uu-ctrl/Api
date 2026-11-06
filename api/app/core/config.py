@@ -3,6 +3,10 @@ from functools import lru_cache
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Only these providers exist. Anything else is a typo and must fail loudly instead of
+# silently degrading to the mock provider.
+NETWORK_INTELLIGENCE_PROVIDERS = frozenset({"mock", "ipqs"})
+
 
 class Settings(BaseSettings):
     """Application configuration loaded from environment variables."""
@@ -21,6 +25,9 @@ class Settings(BaseSettings):
 
     database_url: str = Field(alias="DATABASE_URL")
     secret_key: str = Field(alias="SECRET_KEY", min_length=32)
+    # Comma-separated retired SECRET_KEY values, still accepted for decryption
+    # during a key rotation (see app/core/secret_crypto.py).
+    secret_key_previous: str = Field(default="", alias="SECRET_KEY_PREVIOUS")
     network_intelligence_provider: str = Field(default="mock", alias="NETWORK_INTELLIGENCE_PROVIDER")
     ipqs_api_key: str | None = Field(default=None, alias="IPQS_API_KEY")
     ipqs_timeout_seconds: float = Field(default=0.75, alias="IPQS_TIMEOUT_SECONDS", gt=0, le=10)
@@ -72,6 +79,10 @@ class Settings(BaseSettings):
         provider = self.network_intelligence_provider.strip().lower()
         if environment not in {"development", "test", "staging", "production"}:
             raise ValueError("ENVIRONMENT must be development, test, staging, or production")
+        if provider not in NETWORK_INTELLIGENCE_PROVIDERS:
+            raise ValueError(
+                "NETWORK_INTELLIGENCE_PROVIDER must be one of: " + ", ".join(sorted(NETWORK_INTELLIGENCE_PROVIDERS))
+            )
         if provider == "ipqs" and not self.ipqs_api_key:
             raise ValueError("IPQS_API_KEY is required when NETWORK_INTELLIGENCE_PROVIDER=ipqs")
         if environment == "production":
@@ -85,8 +96,9 @@ class Settings(BaseSettings):
                 raise ValueError("SQLite is not allowed in production")
             if provider == "mock":
                 raise ValueError("NETWORK_INTELLIGENCE_PROVIDER=mock is not allowed in production")
-            if self.allowed_hosts.strip() == "*":
-                raise ValueError("ALLOWED_HOSTS=* is not allowed in production")
+            hosts = [item.strip() for item in self.allowed_hosts.split(",")]
+            if any("*" in host for host in hosts):
+                raise ValueError("Wildcard ALLOWED_HOSTS entries are not allowed in production")
             if "*" in {origin.strip() for origin in self.cors_allowed_origins.split(",") if origin.strip()}:
                 raise ValueError("Wildcard CORS origin is not allowed in production")
             if len(self.ordium_internal_shared_secret) < 32:

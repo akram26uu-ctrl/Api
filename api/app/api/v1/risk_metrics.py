@@ -164,6 +164,7 @@ def get_risk_backtest(
     profile = RiskProfileRepository(db).get_by_merchant_id(api_key.merchant_id)
     review_threshold = int(profile.review_threshold) if profile is not None else 50
     reject_threshold = int(profile.reject_threshold) if profile is not None else 80
+    max_score = int(profile.max_score) if profile is not None else 100
     evaluations = repository.calibration_replay_rows(api_key.merchant_id, since=since, store_id=selected_store)
     return RiskEvaluationService.replay_calibration(
         evaluations,
@@ -171,6 +172,7 @@ def get_risk_backtest(
         reject_threshold=reject_threshold,
         minimum_samples=minimum_samples,
         max_signal_candidates=max_signal_candidates,
+        max_score=max_score,
     )
 
 

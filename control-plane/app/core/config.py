@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     ordium_api_url: str = Field(alias="ORDIUM_API_URL")
     ordium_internal_shared_secret: str = Field(alias="ORDIUM_INTERNAL_SHARED_SECRET", min_length=32)
     session_encryption_key: str = Field(alias="SESSION_ENCRYPTION_KEY", min_length=32)
+    # Comma-separated retired keys, accepted for decryption during rotation only.
+    session_encryption_key_previous: str = Field(default="", alias="SESSION_ENCRYPTION_KEY_PREVIOUS")
     web_origins: str = Field(default="http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173", alias="WEB_ORIGINS")
     session_ttl_seconds: int = Field(default=86_400, alias="SESSION_TTL_SECONDS", ge=900, le=2_592_000)
     cookie_secure: bool = Field(default=False, alias="COOKIE_SECURE")

@@ -105,10 +105,23 @@ class RiskBacktestOperatingPoint(BaseModel):
     f1_score: float = Field(ge=0, le=1)
 
 
+class RiskDecisionCounts(BaseModel):
+    allow: int = Field(ge=0)
+    review: int = Field(ge=0)
+    reject: int = Field(ge=0)
+
+
+class RiskReplayConsistency(BaseModel):
+    evaluated_orders: int = Field(ge=0)
+    matching_production_score: int = Field(ge=0)
+
+
 class RiskThresholdCandidate(BaseModel):
     review_threshold: int = Field(ge=0, le=100)
     reject_threshold: int = Field(ge=0, le=100)
     operating_point: RiskBacktestOperatingPoint
+    reject_operating_point: RiskBacktestOperatingPoint | None = None
+    decisions: RiskDecisionCounts | None = None
 
 
 class RiskWeightCandidate(BaseModel):
@@ -118,6 +131,8 @@ class RiskWeightCandidate(BaseModel):
     changed_orders: int = Field(ge=0)
     average_score_delta: float
     operating_point: RiskBacktestOperatingPoint
+    reject_operating_point: RiskBacktestOperatingPoint | None = None
+    decisions: RiskDecisionCounts | None = None
     improves_f1: bool
     guardrails_pass: bool
     advisory: bool = True
@@ -128,6 +143,10 @@ class RiskBacktestResponse(BaseModel):
     evaluated_orders: int = Field(ge=0)
     minimum_samples: int = Field(ge=1)
     baseline: RiskBacktestOperatingPoint
+    baseline_reject: RiskBacktestOperatingPoint | None = None
+    baseline_decisions: RiskDecisionCounts | None = None
+    scoring: str = "production"
+    replay_consistency: RiskReplayConsistency | None = None
     threshold_candidates: list[RiskThresholdCandidate]
     weight_candidates: list[RiskWeightCandidate]
     calibration_recommendations: list[str]

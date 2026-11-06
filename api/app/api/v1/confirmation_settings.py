@@ -1,8 +1,10 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, field_validator
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_database, require_api_scope
+from app.api.dependencies import (
+    SHARED_CONFIG_SCOPE_HEADER, get_database, require_api_scope, require_shared_config_write,
+)
 from app.core.config import settings
 from app.models.api_key import ApiKey
 from app.models.merchant import Merchant
@@ -34,20 +36,26 @@ def _response(merchant: Merchant) -> dict:
         "decisions": decisions,
         "auto_update_status": merchant.whatsapp_auto_update_status,
         "provider_configured": bool(settings.whatsapp_enabled),
+        # Merchant-wide: the same settings apply to TEST and LIVE orders.
+        "scope": "merchant",
     }
 
 
 @router.get("")
-def get_settings(db: Session = Depends(get_database), api_key: ApiKey = Depends(require_api_scope("orders:read"))):
+def get_settings(response: Response, db: Session = Depends(get_database),
+                 api_key: ApiKey = Depends(require_api_scope("orders:read"))):
+    response.headers[SHARED_CONFIG_SCOPE_HEADER] = "merchant"
     return _response(db.get(Merchant, api_key.merchant_id))
 
 
 @router.put("")
 def update_settings(
     data: ConfirmationSettings,
+    response: Response,
     db: Session = Depends(get_database),
-    api_key: ApiKey = Depends(require_api_scope("orders:write")),
+    api_key: ApiKey = Depends(require_shared_config_write("orders:write")),
 ):
+    response.headers[SHARED_CONFIG_SCOPE_HEADER] = "merchant"
     merchant = db.get(Merchant, api_key.merchant_id)
     merchant.whatsapp_confirmation_enabled = data.whatsapp_enabled
     merchant.whatsapp_confirmation_decisions = ",".join(data.decisions)

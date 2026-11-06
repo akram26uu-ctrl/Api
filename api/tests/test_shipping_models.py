@@ -121,7 +121,7 @@ def test_new_scopes_available():
 def test_migration_chain_head():
     cfg = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
     cfg.set_main_option("script_location", str(Path(__file__).resolve().parents[1] / "migrations"))
-    assert ScriptDirectory.from_config(cfg).get_heads() == ["f3c9a1d7e2b5"]
+    assert ScriptDirectory.from_config(cfg).get_heads() == ["b3e8f1d2c4a7"]
 
 
 def test_shipping_settings_defaults(db):

@@ -345,6 +345,7 @@ export const WebhooksView: React.FC = () => {
               {[
                 { id: 'order.risk_assessed', title: 'تقييم مخاطر الطلب', desc: 'يصل عند انتهاء تقييم الطلب', code: 'order.risk_assessed' },
                 { id: 'order.outcome.updated', title: 'تحديث نتيجة الطلب', desc: 'يصل عند تسجيل نتيجة التأكيد أو التسليم', code: 'order.outcome.updated' },
+                { id: 'order.shipment.updated', title: 'تحديث حالة الشحنة', desc: 'يصل عند كل تغيير في حالة شحنة الطلب لدى شركة التوصيل', code: 'order.shipment.updated' },
                 { id: '*', title: 'كل الأحداث المتاحة', desc: 'اشترك في جميع أنواع الأحداث المدعومة', code: '*' }
               ].map(ev => {
                 const checked = newEvents.includes(ev.id);

@@ -38,6 +38,28 @@ ALLOWED_PREFIXES = ("api/", "control-plane/", "web/src/", "web/tests/", "web/", 
 BLOCKED_PARTS = {".git", ".github", ".venv", "venv", "node_modules", "dist", "build", "__pycache__", ".pytest_cache"}
 BLOCKED_NAMES = {".env", ".env.example", ".env.ec2", "package.json", "pyproject.toml", "setup.py", "setup.cfg", "tox.ini", "Makefile", "package-lock.json", "pnpm-lock.yaml", "yarn.lock"}
 BLOCKED_SUFFIXES = {".pem", ".key", ".p12", ".pfx"}
+# Security-sensitive code the agent must never modify, enforced here rather than
+# only in the model prompt. Exact files plus directory prefixes and name fragments.
+PROTECTED_FILES = {
+    "api/app/api/dependencies.py",
+    "api/app/api/store_scope.py",
+    "api/app/api/client_ip.py",
+    "api/app/core/config.py",
+    "api/app/core/secret_crypto.py",
+    "control-plane/app/auth.py",
+    "control-plane/app/api/auth.py",
+    "control-plane/app/client_ip.py",
+    "web/server.mjs",
+    "web/proxy-utils.mjs",
+}
+PROTECTED_PREFIXES = (
+    "api/migrations/", "control-plane/migrations/", "control-plane/alembic/",
+    "api/app/middleware/", "api/app/api/internal/", "control-plane/app/core/",
+)
+PROTECTED_NAME_FRAGMENTS = (
+    "auth", "crypto", "secret", "credential", "password", "api_key", "apikey",
+    "permission", "scope", "security", "session", "token", "encrypt",
+)
 SENSITIVE_ASSIGNMENT = re.compile(
     r"(?i)\b(OPENROUTER_API_KEY|GITHUB_TOKEN|AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN|SECRET_KEY|"
     r"DATABASE_URL|WEB_DATABASE_URL|ORDIUM_INTERNAL_SHARED_SECRET|SESSION_ENCRYPTION_KEY|"
@@ -228,17 +250,46 @@ def recent_context() -> str:
     return "\n".join(bits)[:40000]
 
 
+def _is_protected(path: str) -> bool:
+    lowered = path.lower()
+    if lowered in PROTECTED_FILES or lowered.startswith(PROTECTED_PREFIXES):
+        return True
+    # Tests may mention security topics; only production code paths are protected by name.
+    if "/tests/" in f"/{lowered}" or Path(lowered).name.startswith("test_"):
+        return False
+    return any(fragment in Path(lowered).name for fragment in PROTECTED_NAME_FRAGMENTS)
+
+
+def _escapes_workspace(path: str) -> bool:
+    """True when the path, or any existing parent, is a symlink or resolves outside WORKSPACE."""
+    root = WORKSPACE.resolve()
+    current = WORKSPACE
+    for part in Path(path).parts:
+        current = current / part
+        if current.is_symlink():
+            return True
+    try:
+        (WORKSPACE / path).resolve().relative_to(root)
+    except ValueError:
+        return True
+    return False
+
+
 def safe_path(path: str) -> bool:
     path = path.strip().replace("\\", "/")
-    if not path or path.startswith("/") or re.match(r"^[A-Za-z]:", path):
+    if not path or path.startswith("/") or re.match(r"^[A-Za-z]:", path) or "\x00" in path:
         return False
     parts = Path(path).parts
-    if ".." in parts or any(p in BLOCKED_PARTS for p in parts):
+    if ".." in parts or "." in path.split("/") or any(p in BLOCKED_PARTS for p in parts):
         return False
     name = parts[-1].lower()
     if name in BLOCKED_NAMES or name.startswith(".env") or Path(name).suffix in BLOCKED_SUFFIXES:
         return False
     if path.startswith((".github/", "deploy/", "ops/", "alembic/", "api/alembic/")):
+        return False
+    if _is_protected(path):
+        return False
+    if _escapes_workspace(path):
         return False
     return path.startswith(ALLOWED_PREFIXES) and Path(path).suffix.lower() in {
         ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".css", ".html", ".md", ".json", ".toml", ".yaml", ".yml"
@@ -258,6 +309,8 @@ def validate_patch(patch: str) -> None:
             raise ValueError(f"Patch targets a protected or unsupported path: {path}")
     if re.search(r"(?im)^\s*(?:rename from|rename to|copy from|copy to)\s", patch):
         raise ValueError("Rename/copy patches are not allowed.")
+    if re.search(r"(?im)^(?:new file mode|new mode|old mode|deleted file mode)\s+120000\b", patch):
+        raise ValueError("Symlink patches are not allowed.")
 
 
 def call_model(probes: list[Probe], logs: str, context: str) -> dict[str, Any]:
@@ -344,7 +397,8 @@ def run_validation(paths: list[str]) -> None:
 
 
 def changed_paths() -> list[str]:
-    tracked = run(["git", "diff", "--name-only"], cwd=WORKSPACE, check=False)
+    # --no-renames reports both sides of a rename; HEAD includes staged changes.
+    tracked = run(["git", "diff", "--name-only", "--no-renames", "HEAD"], cwd=WORKSPACE, check=False)
     untracked = run(["git", "ls-files", "--others", "--exclude-standard"], cwd=WORKSPACE, check=False)
     return sorted({p.strip() for p in (tracked.stdout.splitlines() + untracked.stdout.splitlines()) if p.strip()})
 

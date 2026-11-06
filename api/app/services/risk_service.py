@@ -336,6 +336,28 @@ class RiskService:
                 applied[group] = {"raw": raw, "cap": cap}
         return score, applied
 
+    @classmethod
+    def score_event_impacts(cls, impacts, max_score: int = 100) -> int:
+        """Production scoring for already-computed event impacts.
+
+        Same group caps, negative trust signals and ``max_score`` clamp as
+        ``assess_order``; used by backtesting so replays match production.
+        ``impacts`` is a mapping or iterable of (event_type, score_impact).
+        """
+        from types import SimpleNamespace
+        items = impacts.items() if hasattr(impacts, "items") else impacts
+        events = [SimpleNamespace(event_type=event_type, score_impact=int(impact)) for event_type, impact in items]
+        score, _ = cls._apply_group_caps(events)
+        return max(0, min(score, int(max_score)))
+
+    @staticmethod
+    def decision_for_score(score: int, review_threshold: int, reject_threshold: int) -> str:
+        if score >= reject_threshold:
+            return RiskDecision.REJECT.value
+        if score >= review_threshold:
+            return RiskDecision.REVIEW.value
+        return RiskDecision.ALLOW.value
+
     def assess_order(
         self,
         order: Order,

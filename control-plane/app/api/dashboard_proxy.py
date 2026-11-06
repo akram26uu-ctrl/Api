@@ -43,6 +43,18 @@ _ALLOWED = (
     re.compile(r"^/inventory/products/unmapped$"),
 )
 
+# Settings shared by TEST and LIVE. The API accepts writes to them only from a
+# LIVE key, so the dashboard (an authenticated merchant session) writes them with
+# its LIVE credential whatever environment toggle is active.
+_SHARED_CONFIG_PATHS = frozenset({"/risk-profile", "/shipping/settings", "/confirmation-settings"})
+
+
+def _credential_environment(path: str, method: str, requested: str) -> str:
+    if method.upper() not in {"GET", "HEAD", "OPTIONS"} and path in _SHARED_CONFIG_PATHS:
+        return "live"
+    return requested
+
+
 def _allowed(path: str) -> bool:
     return any(pattern.fullmatch(path) for pattern in _ALLOWED)
 
@@ -56,7 +68,8 @@ async def proxy_dashboard(path: str, request: Request, response: Response, sessi
     environment = request.headers.get("X-Ordium-Environment", "live").strip().lower()
     if environment not in {"test", "live"}:
         raise HTTPException(status_code=400, detail="Invalid dashboard environment")
-    raw_key = _decrypt_dashboard_key(session.ordium_live_api_key_encrypted if environment == "live" else session.ordium_api_key_encrypted)
+    credential_env = _credential_environment(path, request.method, environment)
+    raw_key = _decrypt_dashboard_key(session.ordium_live_api_key_encrypted if credential_env == "live" else session.ordium_api_key_encrypted)
     if not raw_key:
         raise HTTPException(status_code=401, detail="Dashboard credential is unavailable")
 

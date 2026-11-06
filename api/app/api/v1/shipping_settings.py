@@ -3,7 +3,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_database, require_api_scope
+from app.api.dependencies import (
+    SHARED_CONFIG_SCOPE_HEADER, get_database, require_api_scope, require_shared_config_write,
+)
 from app.api.store_scope import requested_store_id
 from app.models.api_key import ApiKey
 from app.models.carrier_account import CarrierAccount
@@ -32,8 +34,10 @@ def _audit(db: Session, api_key: ApiKey, action: str, resource_type: str, resour
 
 
 @router.get("/settings", response_model=ShippingSettingsResponse)
-def get_settings(store_id: str | None = Query(default=None), db: Session = Depends(get_database),
+def get_settings(response: Response, store_id: str | None = Query(default=None), db: Session = Depends(get_database),
                  api_key: ApiKey = Depends(require_api_scope("shipping:read"))):
+    # Store-wide: shared by TEST and LIVE.
+    response.headers[SHARED_CONFIG_SCOPE_HEADER] = "store"
     selected = _store(db, api_key, store_id)
     settings = ShippingSettingsService(db).get_or_default(selected)
     db.commit()
@@ -41,8 +45,10 @@ def get_settings(store_id: str | None = Query(default=None), db: Session = Depen
 
 
 @router.put("/settings", response_model=ShippingSettingsResponse)
-def update_settings(data: ShippingSettingsUpdate, store_id: str | None = Query(default=None),
-                    db: Session = Depends(get_database), api_key: ApiKey = Depends(require_api_scope("shipping:write"))):
+def update_settings(data: ShippingSettingsUpdate, response: Response, store_id: str | None = Query(default=None),
+                    db: Session = Depends(get_database),
+                    api_key: ApiKey = Depends(require_shared_config_write("shipping:write"))):
+    response.headers[SHARED_CONFIG_SCOPE_HEADER] = "store"
     selected = _store(db, api_key, store_id)
     changes = data.model_dump(exclude_unset=True)
     settings = ShippingSettingsService(db).update(selected, changes)

@@ -53,7 +53,7 @@ def test_defaults_returned_when_none_saved():
 
 
 def test_settings_require_store():
-    _, _, h = _setup(unbound=True)
+    _, _, h = _setup("live", unbound=True)
     r = client.get("/api/v1/shipping/settings", headers=h)
     assert r.status_code == 422 and r.json()["detail"] == "store_id_required"
     r = client.put("/api/v1/shipping/settings", json={"hold_minutes": 5}, headers=h)
@@ -108,7 +108,7 @@ def test_routes_listed_only_for_key_environment():
 
 
 def test_put_updates_and_rejects_invalid():
-    _, sid, h = _setup()
+    _, sid, h = _setup("live")
     url = f"/api/v1/shipping/settings?store_id={sid}"
     r = client.put(url, json={"hold_minutes": 30, "label_size": "a4_4"}, headers=h)
     assert r.status_code == 200 and r.json()["hold_minutes"] == 30
@@ -119,7 +119,7 @@ def test_put_updates_and_rejects_invalid():
 
 
 def test_put_rejects_unknown_policy():
-    _, sid, h = _setup()
+    _, sid, h = _setup("live")
     r = client.put(f"/api/v1/shipping/settings?store_id={sid}", json={"out_of_stock_policy": "burn"}, headers=h)
     assert r.status_code == 422
     r = client.put(f"/api/v1/shipping/settings?store_id={sid}", json={"dispatch_trigger": "never"}, headers=h)
@@ -195,9 +195,20 @@ def test_route_update_delete():
     assert client.delete(f"/api/v1/shipping/routes/{rid}?store_id={sid}", headers=h).status_code == 404
 
 
+def _live_headers(merchant_id, store_id):
+    with SessionLocal() as db:
+        merchant = db.get(Merchant, merchant_id)
+        _, raw = ApiKeyService(db).create_key(merchant=merchant, name="live", environment="live",
+                                              scopes=["shipping:read", "shipping:write"], store_id=UUID(store_id))
+        db.commit()
+        return {"Authorization": f"Bearer {raw}"}
+
+
 def test_settings_audit_logged():
     mid, sid, h = _setup()
-    client.put(f"/api/v1/shipping/settings?store_id={sid}", json={"hold_minutes": 20}, headers=h)
+    # Store-wide settings are shared by TEST and LIVE: only a LIVE key may change them.
+    r = client.put(f"/api/v1/shipping/settings?store_id={sid}", json={"hold_minutes": 20}, headers=_live_headers(mid, sid))
+    assert r.status_code == 200, r.text
     a = _carrier(h, sid)
     client.post(f"/api/v1/shipping/routes?store_id={sid}", headers=h, json={"wilaya_codes": [], "carrier_account_id": a})
     with SessionLocal() as db:

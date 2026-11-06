@@ -42,12 +42,10 @@ def public_base_url(request: Request) -> str:
     return configured or str(request.base_url).rstrip("/")
 
 
-def _cipher() -> Fernet:
-    # Dedicated key derivation prevents storing integration secrets as plaintext.
-    key = base64.urlsafe_b64encode(
-        hashlib.sha256((settings.secret_key + ":store-integrations:v1").encode()).digest()
-    )
-    return Fernet(key)
+def _cipher():
+    # Dedicated key derivation context; supports SECRET_KEY_PREVIOUS during rotation.
+    from app.core.secret_crypto import integration_fernet
+    return integration_fernet()
 
 
 def encrypt_webhook_secret(value: str) -> str:

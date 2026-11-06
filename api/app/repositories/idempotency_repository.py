@@ -34,11 +34,16 @@ class IdempotencyRepository:
         merchant_id: UUID,
         environment: str,
         idempotency_key: str,
+        store_id: UUID | None,
     ) -> IdempotencyRecord | None:
+        store_filter = (
+            IdempotencyRecord.store_id.is_(None) if store_id is None else IdempotencyRecord.store_id == store_id
+        )
         record = self.db.scalar(
             select(IdempotencyRecord).where(
                 IdempotencyRecord.merchant_id == merchant_id,
                 IdempotencyRecord.environment == environment,
+                store_filter,
                 IdempotencyRecord.idempotency_key == idempotency_key,
             )
         )

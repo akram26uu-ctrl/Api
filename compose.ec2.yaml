@@ -153,21 +153,27 @@ services:
     logging: *log-settings
 
   webhook-worker:
-    profiles:
-      - webhook-worker
+    # Required: webhooks, WhatsApp confirmations, shipment dispatch/sync, store
+    # backlog retries and inventory sync all run here. It starts with the default
+    # stack (`docker compose ... up -d`); it is no longer behind an opt-in profile.
     image: ordium-api:ec2
     restart: unless-stopped
     init: true
     command:
       - sh
       - -c
-      - while true; do python -m scripts.dispatch_webhooks || echo "Webhook batch failed; retrying"; python -m scripts.dispatch_whatsapp || echo "WhatsApp batch failed; retrying"; python -m scripts.dispatch_shipments || echo "Shipment dispatch batch failed; retrying"; python -m scripts.retry_store_backlog || echo "Store backlog batch failed; retrying"; [ $$(( $$(date +%s) - $$(cat /tmp/sync_shipments.ts 2>/dev/null || echo 0) )) -ge 1800 ] && { python -m scripts.sync_shipments || echo "Shipment sync failed; retrying"; date +%s > /tmp/sync_shipments.ts; }; [ $$(( $$(date +%s) - $$(cat /tmp/sync_inventory.ts 2>/dev/null || echo 0) )) -ge 3600 ] && { python -m scripts.sync_inventory || echo "Inventory sync failed; retrying"; date +%s > /tmp/sync_inventory.ts; }; sleep 10; done
+      - while true; do date +%s > /tmp/worker.heartbeat; python -m scripts.dispatch_webhooks || echo "Webhook batch failed; retrying"; python -m scripts.dispatch_whatsapp || echo "WhatsApp batch failed; retrying"; python -m scripts.dispatch_shipments || echo "Shipment dispatch batch failed; retrying"; python -m scripts.retry_store_backlog || echo "Store backlog batch failed; retrying"; [ $$(( $$(date +%s) - $$(cat /tmp/sync_shipments.ts 2>/dev/null || echo 0) )) -ge 1800 ] && { python -m scripts.sync_shipments || echo "Shipment sync failed; retrying"; date +%s > /tmp/sync_shipments.ts; }; [ $$(( $$(date +%s) - $$(cat /tmp/sync_inventory.ts 2>/dev/null || echo 0) )) -ge 3600 ] && { python -m scripts.sync_inventory || echo "Inventory sync failed; retrying"; date +%s > /tmp/sync_inventory.ts; }; sleep 10; done
     environment: *api-environment
     depends_on:
       api:
         condition: service_healthy
     healthcheck:
-      disable: true
+      # Healthy while the loop keeps cycling (heartbeat written every iteration).
+      test: ["CMD-SHELL", "test $$(( $$(date +%s) - $$(cat /tmp/worker.heartbeat 2>/dev/null || echo 0) )) -lt 600"]
+      interval: 60s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
     mem_limit: 640m
     stop_grace_period: 30s
     logging: *log-settings

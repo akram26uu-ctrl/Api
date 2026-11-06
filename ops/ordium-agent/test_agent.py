@@ -50,8 +50,8 @@ class AgentSafetyTests(unittest.TestCase):
             agent,
             "run",
             side_effect=[
-                SimpleNamespace(stdout="api/app/changed.py\\n"),
-                SimpleNamespace(stdout="api/tests/test_new.py\\n"),
+                SimpleNamespace(stdout="api/app/changed.py\n"),
+                SimpleNamespace(stdout="api/tests/test_new.py\n"),
             ],
         ):
             self.assertEqual(
@@ -110,6 +110,83 @@ class AgentSafetyTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             agent.validate_patch(patch)
+
+
+class ProtectedPathTests(unittest.TestCase):
+    def test_blocks_auth_crypto_and_security_config(self):
+        for path in (
+            "control-plane/app/api/auth.py", "control-plane/app/auth.py",
+            "api/app/core/secret_crypto.py", "api/app/core/config.py",
+            "api/app/api/dependencies.py", "api/app/api/store_scope.py",
+            "api/app/services/api_key_service.py", "api/app/api/v1/auth_tokens.py",
+            "api/migrations/versions/0001_x.py", "control-plane/migrations/versions/0001.py",
+            "api/app/middleware/security_headers.py", "web/server.mjs",
+            "api/app/./core/config.py", "API/APP/CORE/CONFIG.PY".lower(),
+        ):
+            with self.subTest(path=path):
+                self.assertFalse(agent.safe_path(path))
+
+    def test_tests_about_security_topics_remain_allowed(self):
+        self.assertTrue(agent.safe_path("api/tests/test_api_key_scopes.py"))
+
+    def test_symlink_inside_workspace_is_blocked(self):
+        import tempfile
+        original = agent.WORKSPACE
+        with tempfile.TemporaryDirectory() as directory:
+            try:
+                agent.WORKSPACE = Path(directory)
+                (agent.WORKSPACE / "api" / "app").mkdir(parents=True)
+                outside = Path(directory).parent / "outside_target.py"
+                (agent.WORKSPACE / "api" / "app" / "link.py").symlink_to(outside)
+                (agent.WORKSPACE / "api" / "linkdir").symlink_to(agent.WORKSPACE / "api" / "app")
+                self.assertFalse(agent.safe_path("api/app/link.py"))
+                self.assertFalse(agent.safe_path("api/linkdir/anything.py"))
+                self.assertTrue(agent.safe_path("api/app/regular.py"))
+            finally:
+                agent.WORKSPACE = original
+
+    def test_rejects_symlink_patch(self):
+        patch = (
+            "diff --git a/api/app/x.py b/api/app/x.py\n"
+            "new file mode 120000\n"
+            "--- /dev/null\n"
+            "+++ b/api/app/x.py\n"
+            "@@ -0,0 +1 @@\n"
+            "+../../control-plane/app/auth.py\n"
+        )
+        with self.assertRaises(ValueError):
+            agent.validate_patch(patch)
+
+    def test_changed_paths_covers_modified_added_deleted_and_renamed(self):
+        diff = "api/app/modified.py\napi/app/deleted.py\napi/app/old_name.py\napi/app/new_name.py\n"
+        untracked = "api/tests/test_added.py\n"
+        with patch.object(agent, "run", side_effect=[SimpleNamespace(stdout=diff), SimpleNamespace(stdout=untracked)]) as run:
+            self.assertEqual(agent.changed_paths(), sorted([
+                "api/app/modified.py", "api/app/deleted.py", "api/app/old_name.py",
+                "api/app/new_name.py", "api/tests/test_added.py",
+            ]))
+        self.assertIn("--no-renames", run.call_args_list[0].args[0])
+
+    def test_changed_paths_against_real_git_rename(self):
+        import subprocess
+        import tempfile
+        original = agent.WORKSPACE
+        with tempfile.TemporaryDirectory() as directory:
+            try:
+                root = Path(directory)
+                agent.WORKSPACE = root
+                git = lambda *a: subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", *a], cwd=root, check=True, capture_output=True)
+                git("init", "-q")
+                (root / "a.py").write_text("x = 1\n" * 20)
+                (root / "gone.py").write_text("y = 1\n")
+                git("add", ".")
+                git("commit", "-qm", "init")
+                git("mv", "a.py", "b.py")
+                (root / "gone.py").unlink()
+                (root / "new.py").write_text("z = 1\n")
+                self.assertEqual(agent.changed_paths(), ["a.py", "b.py", "gone.py", "new.py"])
+            finally:
+                agent.WORKSPACE = original
 
 
 if __name__ == "__main__":

@@ -10,11 +10,14 @@ from app.db.base import Base
 class IdempotencyRecord(Base):
     __tablename__ = "idempotency_records"
     __table_args__ = (
+        # Keys are scoped per store: two stores of one merchant may reuse the same
+        # Idempotency-Key (and even identical payloads) without replaying each other.
         UniqueConstraint(
             "merchant_id",
             "environment",
+            "store_id",
             "idempotency_key",
-            name="uq_idempotency_merchant_environment_key",
+            name="uq_idempotency_merchant_env_store_key",
         ),
         CheckConstraint(
             "status_code >= 200 AND status_code < 500",
@@ -28,6 +31,9 @@ class IdempotencyRecord(Base):
         ForeignKey("merchants.id", ondelete="CASCADE"), nullable=False, index=True
     )
     environment: Mapped[str] = mapped_column(String(10), nullable=False, default="live", index=True)
+    store_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("stores.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     api_key_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("api_keys.id", ondelete="SET NULL"), nullable=True, index=True
     )

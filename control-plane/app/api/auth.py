@@ -22,6 +22,8 @@ from datetime import datetime, timezone, timedelta
 from threading import Lock
 import logging
 
+import httpx
+
 router = APIRouter(prefix="/auth", tags=["Auth"])
 logger = logging.getLogger(__name__)
 _RATE_BUCKETS: dict[str, deque[datetime]] = defaultdict(deque)
@@ -57,40 +59,67 @@ def _rate_limit(request: Request, bucket: str, limit: int, window_seconds: int =
             raise HTTPException(status_code=429, detail="Too many account requests; retry later")
         q.append(now)
 
-# Per-account brute-force protection, independent of the caller's IP address.
+# Brute-force protection. NOTE: process-local, which is effective for the current
+# single-worker Control Plane (see Dockerfile CMD) but resets on restart and is not
+# shared across instances; scaling out needs a shared store (see RELEASE_RUNBOOK.md).
+#
+# Lockout is keyed by (account, client IP) so a stranger cannot lock a merchant out
+# with ten wrong passwords from their own address. A much higher per-account ceiling
+# across all IPs still stops distributed guessing.
 _FAILED_LOGINS: dict[str, deque[datetime]] = defaultdict(deque)
+_FAILED_LOGINS_BY_ACCOUNT: dict[str, deque[datetime]] = defaultdict(deque)
 _FAILED_LOGIN_LIMIT = 10
+_FAILED_LOGIN_ACCOUNT_LIMIT = 100
 _FAILED_LOGIN_WINDOW = timedelta(minutes=15)
 # Verifying against a dummy hash when the email is unknown keeps response time the same, so
 # timing does not reveal which emails have accounts.
 _DUMMY_PASSWORD_HASH = hash_password(secrets.token_urlsafe(24))
 
 
-def _account_locked(email: str) -> bool:
+def _pair_key(email: str, ip: str | None) -> str:
+    return f"{email}|{ip or '-'}"
+
+
+def _recent(store: dict[str, deque[datetime]], key: str, cutoff: datetime) -> int:
+    q = store.get(key)
+    if not q:
+        return 0
+    while q and q[0] <= cutoff:
+        q.popleft()
+    if not q:
+        store.pop(key, None)
+        return 0
+    return len(q)
+
+
+def _account_locked(email: str, ip: str | None = None) -> bool:
     cutoff = datetime.now(timezone.utc) - _FAILED_LOGIN_WINDOW
     with _RATE_LIMIT_LOCK:
-        q = _FAILED_LOGINS.get(email)
-        if not q:
-            return False
-        while q and q[0] <= cutoff:
-            q.popleft()
-        if not q:
-            _FAILED_LOGINS.pop(email, None)
-            return False
-        return len(q) >= _FAILED_LOGIN_LIMIT
+        if _recent(_FAILED_LOGINS_BY_ACCOUNT, email, cutoff) >= _FAILED_LOGIN_ACCOUNT_LIMIT:
+            return True
+        return _recent(_FAILED_LOGINS, _pair_key(email, ip), cutoff) >= _FAILED_LOGIN_LIMIT
 
 
-def _record_failed_login(email: str) -> None:
+def _record_failed_login(email: str, ip: str | None = None) -> None:
+    now = datetime.now(timezone.utc)
     with _RATE_LIMIT_LOCK:
-        if len(_FAILED_LOGINS) >= _RATE_BUCKET_MAX and email not in _FAILED_LOGINS:
-            for old_key in list(_FAILED_LOGINS)[: max(1, _RATE_BUCKET_MAX // 20)]:
-                _FAILED_LOGINS.pop(old_key, None)
-        _FAILED_LOGINS[email].append(datetime.now(timezone.utc))
+        for store, key in ((_FAILED_LOGINS, _pair_key(email, ip)), (_FAILED_LOGINS_BY_ACCOUNT, email)):
+            if len(store) >= _RATE_BUCKET_MAX and key not in store:
+                for old_key in list(store)[: max(1, _RATE_BUCKET_MAX // 20)]:
+                    store.pop(old_key, None)
+            store[key].append(now)
 
 
-def _clear_failed_logins(email: str) -> None:
+def _clear_failed_logins(email: str, ip: str | None = None) -> None:
+    """Clear failures for one (account, IP) pair, or every pair of the account when ip is None."""
     with _RATE_LIMIT_LOCK:
-        _FAILED_LOGINS.pop(email, None)
+        if ip is not None:
+            _FAILED_LOGINS.pop(_pair_key(email, ip), None)
+            return
+        prefix = f"{email}|"
+        for key in [k for k in _FAILED_LOGINS if k.startswith(prefix)]:
+            _FAILED_LOGINS.pop(key, None)
+        _FAILED_LOGINS_BY_ACCOUNT.pop(email, None)
 
 
 def _registration_response(user, membership, *, verification_required=False, verification_token=None, initial_test_api_key=None):
@@ -258,15 +287,20 @@ def verify_email(
     set_session_cookie(response, raw)
     return session_response(db, user, membership)
 
+_RESEND_RESPONSE = {"message": "If the account needs verification, an email will be sent."}
+
+
 @router.post("/resend-verification")
 def resend_verification(data: ResendVerificationRequest, request: Request, db: Session = Depends(get_db)):
+    # Per-IP throttle runs before any lookup, so it behaves identically for every account state.
+    _rate_limit(request, "resend-verification", 10)
     email = str(data.email).strip().lower()
     # Persisted throttling: the token table provides a rolling four-hour history,
     # so limits survive restarts and multiple Control Plane instances.
     user = db.scalar(select(User).where(User.email == email))
     if user is None or user.status == "active" or user.email_verified_at is not None:
         # Do not disclose whether an account exists or is already verified.
-        return {"message": "If the account needs verification, an email will be sent."}
+        return _RESEND_RESPONSE
 
     now = datetime.now(timezone.utc)
     window_start = now - timedelta(hours=4)
@@ -297,10 +331,14 @@ def resend_verification(data: ResendVerificationRequest, request: Request, db: S
         if latest_created.tzinfo is None:
             latest_created = latest_created.replace(tzinfo=timezone.utc)
         if latest_created > now - timedelta(minutes=2):
-            raise HTTPException(status_code=429, detail="Please wait two minutes before requesting another verification email.")
+            # Same public response as every other state: a distinct 429 here would
+            # reveal that the address belongs to a pending account.
+            logger.info("verification resend throttled reason=cooldown")
+            return _RESEND_RESPONSE
     # At most five resend emails in any rolling four-hour window.
     if recent_count >= 5:
-        raise HTTPException(status_code=429, detail="You have reached the limit of five resend attempts in four hours. Try again later.")
+        logger.info("verification resend throttled reason=window_quota")
+        return _RESEND_RESPONSE
 
     # Only the newest link remains usable after a resend.
     db.query(EmailVerificationToken).filter(
@@ -310,25 +348,27 @@ def resend_verification(data: ResendVerificationRequest, request: Request, db: S
     token = VerificationService(db).create(user)
     try:
         send_verification_email(recipient=email, first_name=user.first_name, token=token)
-    except EmailDeliveryError as exc:
+    except EmailDeliveryError:
         db.rollback()
-        raise HTTPException(status_code=503, detail="Email delivery is temporarily unavailable. Please try again later.") from exc
+        logger.warning("verification resend email delivery failed")
+        return _RESEND_RESPONSE
     db.commit()
-    return {"message": "If the account needs verification, an email will be sent."}
+    return _RESEND_RESPONSE
 
 
 @router.post("/login", response_model=SessionResponse)
 def login(data: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
     _rate_limit(request, "login", 20)
     email = str(data.email).strip().lower()
-    if _account_locked(email):
+    ip = client_ip(request)
+    if _account_locked(email, ip):
         raise HTTPException(status_code=429, detail="Too many failed sign-in attempts for this account; try again in 15 minutes")
     user = db.scalar(select(User).where(User.email == email))
     password_ok = verify_password(data.password, user.password_hash if user is not None else _DUMMY_PASSWORD_HASH)
     if user is None or not password_ok:
-        _record_failed_login(email)
+        _record_failed_login(email, ip)
         raise HTTPException(status_code=401, detail="Invalid email or password")
-    _clear_failed_logins(email)
+    _clear_failed_logins(email, ip)
     if user.status != "active":
         raise HTTPException(status_code=403, detail="Account is not active; verify your email first")
     membership = db.scalar(select(Membership).where(Membership.user_id == user.id).order_by(Membership.created_at.asc()))
@@ -363,7 +403,17 @@ def update_account(
     organization.city = data.city.strip() if data.city else None
     organization.website_url = str(data.website_url) if data.website_url else None
     organization.ecommerce_platform = data.ecommerce_platform.strip() if data.ecommerce_platform else None
-    organization.business_type = data.business_type.strip() if data.business_type else None
+    new_business_type = data.business_type.strip() if data.business_type else None
+    if new_business_type != organization.business_type and organization.merchant_id is not None:
+        # Risk evaluation reads the category from the API database. Sync before
+        # committing so the two never silently diverge; on failure nothing is saved
+        # and the merchant can simply retry (the API call is idempotent).
+        try:
+            OrdiumProvisioningClient().update_business_category(organization.merchant_id, new_business_type)
+        except (OrdiumApiError, httpx.HTTPError) as exc:
+            db.rollback()
+            raise HTTPException(status_code=503, detail="Unable to save business type right now; please retry") from exc
+    organization.business_type = new_business_type
     organization.primary_market = data.primary_market.strip() if data.primary_market else None
     organization.phone = data.phone.strip() if data.phone else None
     organization.monthly_orders = data.monthly_orders.strip() if data.monthly_orders else None

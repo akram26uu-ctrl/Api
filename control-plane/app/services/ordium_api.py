@@ -78,6 +78,17 @@ class OrdiumProvisioningClient:
         payload = response.json()
         return UUID(payload["api_key_id"]), payload["api_key"]
 
+    def update_business_category(self, merchant_id: UUID, business_type: str | None) -> None:
+        """Push the account's business type to the Risk API (idempotent PUT; safe to retry)."""
+        with httpx.Client(timeout=10.0, follow_redirects=False) as client:
+            response = client.put(
+                f"{self.base_url}/internal/v1/merchants/{merchant_id}/business-category",
+                headers=self.headers,
+                json={"business_type": business_type},
+            )
+        if response.status_code >= 400:
+            raise OrdiumApiError("Unable to update merchant business category")
+
     def revoke_api_key(self, merchant_id: UUID, api_key_id: UUID) -> None:
         with httpx.Client(timeout=10.0, follow_redirects=False) as client:
             response = client.post(

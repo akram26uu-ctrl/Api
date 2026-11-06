@@ -157,4 +157,10 @@ def build_network_intelligence_provider() -> NetworkIntelligenceProvider:
             cache_ttl_seconds=settings.ipqs_cache_ttl_seconds,
             strictness=settings.ipqs_strictness,
         )
+    if provider == "ipqs":
+        raise RuntimeError("NETWORK_INTELLIGENCE_PROVIDER=ipqs requires IPQS_API_KEY")
+    if provider != "mock":
+        raise RuntimeError(f"Unknown NETWORK_INTELLIGENCE_PROVIDER: {provider!r}")
+    if settings.environment.strip().lower() == "production":
+        raise RuntimeError("The mock network intelligence provider is not allowed in production")
     return MockNetworkIntelligenceProvider()
