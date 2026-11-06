@@ -408,3 +408,25 @@ def test_approve_allowed_for_no_answer_refused_for_unmapped(db):
     s2.hold_reason = "unmapped_product"
     with pytest.raises(ShipmentActionRefused):
         svc.approve(s2, "key")
+
+
+def test_review_and_reject_held_even_without_carrier(db):
+    merchant, store, _ = _world(db, linked=False)
+    for decision, reason in ((RiskDecision.REVIEW, "review"), (RiskDecision.REJECT, "rejected")):
+        s = ShippingService(db).on_decision(_order(db, merchant, store), merchant, decision)
+        assert s is not None and s.hold_reason == reason
+    s = ShippingService(db).on_decision(_order(db, merchant, None), merchant, RiskDecision.REVIEW)
+    assert s is not None and s.hold_reason == "review"
+
+
+def test_backfill_gives_review_orders_without_shipment_a_hold(db):
+    from app.models.risk_assessment import RiskAssessment
+    merchant, store, _ = _world(db, linked=False)
+    order = _order(db, merchant, store)
+    db.add(RiskAssessment(order_id=order.id, score=70, decision=RiskDecision.REVIEW,
+                          model_version="t", rules_version="t"))
+    db.flush()
+    svc = ShippingService(db)
+    assert svc.backfill_decision_holds(merchant.id, "test", store.id) == 1
+    assert svc.backfill_decision_holds(merchant.id, "test", store.id) == 0  # idempotent
+    assert svc.active_shipment(order.id).hold_reason == "review"

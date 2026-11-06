@@ -19,6 +19,7 @@ from app.models.merchant import Merchant
 from app.services.notification_service import notify
 from app.models.order import Order
 from app.models.product import Product
+from app.models.risk_assessment import RiskAssessment
 from app.models.shipment import Shipment
 from app.models.shipping_settings import ShippingSettings
 from app.services.audit_service import AuditService
@@ -127,19 +128,25 @@ class ShippingService:
         )
 
     # ---- creation -----------------------------------------------------
-    def on_decision(self, order: Order, merchant: Merchant | None, decision: RiskDecision) -> Shipment | None:
+    def on_decision(self, order: Order, merchant: Merchant | None, decision: RiskDecision,
+                    notify: bool = True) -> Shipment | None:
         settings = None
-        if order.store_id is None:
-            has_account = self.db.query(CarrierAccount.id).filter(
-                CarrierAccount.merchant_id == order.merchant_id,
-                CarrierAccount.environment == order.environment).first()
-            if has_account is None:
-                return None
-        else:
-            first = CarrierAccountService(self.db).first_linked_at(order.store_id, order.environment)
-            if first is None or _aware(order.created_at) < _aware(first):
-                return None
+        needs_decision = decision in (RiskDecision.REVIEW, RiskDecision.REJECT)
+        if order.store_id is not None:
             settings = self.settings_service.get_or_default(order.store_id)
+        # A risk hold is the merchant's decision queue: it must exist whether or not a carrier is
+        # linked yet (and for orders placed before the link). Only automatic dispatch needs a carrier.
+        if not needs_decision:
+            if order.store_id is None:
+                has_account = self.db.query(CarrierAccount.id).filter(
+                    CarrierAccount.merchant_id == order.merchant_id,
+                    CarrierAccount.environment == order.environment).first()
+                if has_account is None:
+                    return None
+            else:
+                first = CarrierAccountService(self.db).first_linked_at(order.store_id, order.environment)
+                if first is None or _aware(order.created_at) < _aware(first):
+                    return None
         existing = self.active_shipment(order.id)
         if existing is not None:
             return existing
@@ -169,11 +176,37 @@ class ShippingService:
             shipment.meta = {"needs_confirmation": True}
         self.db.add(shipment)
         self.db.flush()
-        if shipment.hold_reason in RISK_HOLDS or shipment.hold_reason == "no_store":
+        if notify and (shipment.hold_reason in RISK_HOLDS or shipment.hold_reason == "no_store"):
             self._notify_hold(shipment)
         if reserve:
             self.allocate_and_reserve(shipment)
         return shipment
+
+    def backfill_decision_holds(self, merchant_id: UUID, environment: str, store_id: UUID | None = None,
+                                limit: int = 200) -> int:
+        """Give every open order whose latest risk decision is review/reject, and that has no
+        shipment at all, its held shipment, so it appears in the pending-decision queue (orders
+        created before a carrier was linked, or whose shipping hook failed)."""
+        has_shipment = self.db.query(Shipment.id).filter(Shipment.order_id == Order.id).exists()
+        query = self.db.query(Order).filter(
+            Order.merchant_id == merchant_id, Order.environment == environment,
+            Order.status.notin_(CLOSED_ORDER_STATUSES), ~has_shipment,
+            self.db.query(RiskAssessment.id).filter(
+                RiskAssessment.order_id == Order.id,
+                RiskAssessment.decision.in_((RiskDecision.REVIEW, RiskDecision.REJECT))).exists())
+        if store_id is not None:
+            query = query.filter(Order.store_id == store_id)
+        created = 0
+        merchant = self.db.get(Merchant, merchant_id)
+        for order in query.order_by(Order.created_at.desc()).limit(limit).all():
+            latest = self.db.query(RiskAssessment).filter(RiskAssessment.order_id == order.id).order_by(
+                RiskAssessment.created_at.desc(), RiskAssessment.id.desc()).first()
+            if latest is None or latest.decision not in (RiskDecision.REVIEW, RiskDecision.REJECT):
+                continue
+            with self.db.begin_nested():
+                if self.on_decision(order, merchant, latest.decision, notify=False) is not None:
+                    created += 1
+        return created
 
     # ---- allocation ---------------------------------------------------
     def _wilaya_code(self, order: Order) -> str | None:

@@ -67,7 +67,13 @@ def list_pending(
     db: Session = Depends(get_database),
     api_key: ApiKey = Depends(require_api_scope("shipping:read")),
 ):
-    base, _ = scoped_shipments(db, api_key, store_id)
+    base, selected = scoped_shipments(db, api_key, store_id)
+    # Self-heal: review/reject orders that never got a held shipment must still reach this queue.
+    try:
+        if ShippingService(db).backfill_decision_holds(api_key.merchant_id, api_key.environment, selected):
+            db.commit()
+    except Exception:
+        db.rollback()
     base = base.filter(Shipment.status == "pending_dispatch", Shipment.hold_reason.in_(ALL_PENDING_HOLDS))
     counts = {name: base.filter(Shipment.hold_reason.in_(holds)).count() for name, holds in REASON_HOLDS.items()}
     query = base.filter(Shipment.hold_reason.in_(REASON_HOLDS[reason])) if reason else base
