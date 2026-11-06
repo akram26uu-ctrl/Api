@@ -1023,10 +1023,10 @@
       "mark_all": "تحديد الكل كمقروء",
       "loading": "جارٍ تحميل الإشعارات…",
       "empty": "لا توجد إشعارات جديدة.",
-      "empty_desc": "ستظهر هنا تنبيهات المخاطر المهمة.",
+      "empty_desc": "ستظهر هنا أحداث الطلبات والشحن والمخزون والربط والحساب المهمة.",
       "load_error": "تعذر تحميل الإشعارات.",
       "read_error": "تعذر تحديث الإشعارات.",
-      "subtitle": "مساحة عمل التاجر",
+      "subtitle": "كل الأحداث المهمة في متجرك",
       "types": {
         "risk_review": {
           "title": "طلب يحتاج مراجعة",
@@ -1047,6 +1047,82 @@
         "store_queued": {
           "title": "طلب من المتجر في الانتظار",
           "message": "الطلب {order} من {platform} سيُعالَج تلقائياً عندما تسمح حصتك الشهرية."
+        },
+        "security_api_key_created": {
+          "title": "تم إنشاء مفتاح API",
+          "message": "أُنشئ المفتاح «{key_name}». إن لم تكن أنت، ألغِه فوراً."
+        },
+        "security_api_key_revoked": {
+          "title": "تم إلغاء مفتاح API",
+          "message": "أُلغي المفتاح «{key_name}» ولم يعد يعمل."
+        },
+        "security_api_key_rotated": {
+          "title": "تم تدوير مفتاح API",
+          "message": "دُوّر المفتاح «{key_name}»؛ السر القديم توقف عن العمل."
+        },
+        "integration_connected": {
+          "title": "تم ربط المتجر",
+          "message": "{display_name} ({platform}) مربوط الآن، وستصل الطلبات الجديدة تلقائياً."
+        },
+        "integration_disconnected": {
+          "title": "تم فصل المتجر",
+          "message": "فُصل {display_name} ({platform})؛ لن تصل طلباته بعد الآن."
+        },
+        "integration_enabled": {
+          "title": "تم تفعيل ربط المتجر",
+          "message": "عاد استقبال الطلبات من {display_name} ({platform})."
+        },
+        "integration_disabled": {
+          "title": "تم إيقاف ربط المتجر مؤقتاً",
+          "message": "توقف استقبال الطلبات من {display_name} ({platform})."
+        },
+        "integration_secret_updated": {
+          "title": "تغيّر سر توقيع المتجر",
+          "message": "تم تغيير سر التوقيع لـ {display_name} ({platform})."
+        },
+        "webhook_endpoint_created": {
+          "title": "أُضيف عنوان Webhook",
+          "message": "ستُرسل الأحداث إلى {url}."
+        },
+        "webhook_endpoint_disabled": {
+          "title": "أُوقف عنوان Webhook",
+          "message": "لم تعد الأحداث تُرسل إلى {url}."
+        },
+        "webhook_delivery_failed": {
+          "title": "فشل إرسال Webhooks",
+          "message": "تعذّر إرسال {event_type} إلى {url} بعد {attempts} محاولات ({error}). تحقق من الخادم المستقبل."
+        },
+        "usage_quota_warning": {
+          "title": "اقتربت من حد الطلبات الشهري",
+          "message": "استخدمت {used} من {limit} طلباً حقيقياً هذه الفترة."
+        },
+        "usage_quota_reached": {
+          "title": "بلغت حد الطلبات الشهري",
+          "message": "استُخدمت كل الطلبات ({limit}). تُرفض الطلبات الجديدة حتى {period_end} أو حتى ترقية الباقة."
+        },
+        "inventory_low_stock": {
+          "title": "المخزون يوشك على النفاد",
+          "message": "بقي {available} قطعة من {name} ({sku})."
+        },
+        "inventory_out_of_stock": {
+          "title": "نفد المخزون",
+          "message": "نفد {name} ({sku})؛ ستُوقف الطلبات الجديدة عليه."
+        },
+        "order_whatsapp_failed": {
+          "title": "لم تُرسل رسالة التأكيد عبر واتساب",
+          "message": "تعذّر إرسال رسالة تأكيد الطلب {order} ({error}). أكّده هاتفياً."
+        },
+        "shipment_held": {
+          "title": "شحنة متوقفة",
+          "message": "شحنة بانتظار قرارك: {reason}"
+        },
+        "shipment_dispatch_failed": {
+          "title": "تعذّر إرسال الشحنة",
+          "message": "رفضت شركة الشحن الطلب: {error}"
+        },
+        "shipment_problem": {
+          "title": "مشكلة في التوصيل",
+          "message": "أبلغت شركة الشحن: {status}."
         }
       },
       "outcomes": {
@@ -1063,6 +1139,23 @@
       },
       "reasons": {
         "usage_quota_exceeded": "تم بلوغ حد الطلبات الشهري لحسابك"
+      },
+      "empty_filtered": "لا توجد إشعارات في هذا القسم.",
+      "load_more": "عرض المزيد",
+      "unread_only": "غير المقروءة",
+      "all": "الكل",
+      "needs_action": "{count} تحتاج إجراء",
+      "just_now": "الآن",
+      "new_toast": "إشعار جديد",
+      "open_action": "فتح",
+      "categories": {
+        "all": "الكل",
+        "orders": "الطلبات",
+        "shipping": "الشحن",
+        "inventory": "المخزون",
+        "integrations": "الربط",
+        "account": "الحساب",
+        "system": "أخرى"
       }
     },
     "stores": {

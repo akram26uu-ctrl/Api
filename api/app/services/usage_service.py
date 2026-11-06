@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from datetime import datetime, timezone
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -88,4 +89,34 @@ def enforce_live_quota(db: Session, merchant_id) -> dict:
     if usage["evaluations_limit"] and usage["evaluations_used"] >= usage["evaluations_limit"]:
         usage["quota_exceeded_warning"] = True
         raise ValueError("usage_quota_exceeded")
+    _quota_alerts(db, merchant, usage)
     return usage
+
+
+QUOTA_WARNING_RATIO = 0.8
+
+
+def _quota_alerts(db: Session, merchant: Merchant, usage: dict) -> None:
+    """Alert once per billing period at 80% and when the last allowed order is used.
+
+    Runs inside the order's transaction, so a rejected order never alerts.
+    """
+    from app.services.notification_service import notify
+
+    limit = usage["evaluations_limit"]
+    if not limit:
+        return
+    used = usage["evaluations_used"] + 1  # counts the order being created now
+    period = usage["period_start"].date().isoformat()
+    meta = {"used": used, "limit": limit, "period_start": period,
+            "period_end": usage["period_end"].date().isoformat()}
+    if used >= limit:
+        notify(db, merchant_id=merchant.id, environment="live", kind="usage.quota_reached", severity="critical",
+               title="Monthly order quota reached",
+               message=f"All {limit} live orders for this period are used. New orders are refused until {meta['period_end']} or a plan upgrade.",
+               resource_type="usage", resource_id=period, metadata=meta, dedupe=True)
+    elif used >= math.ceil(limit * QUOTA_WARNING_RATIO):
+        notify(db, merchant_id=merchant.id, environment="live", kind="usage.quota_warning", severity="warning",
+               title="Monthly order quota almost used",
+               message=f"{used} of {limit} live orders used this period.",
+               resource_type="usage", resource_id=period, metadata=meta, dedupe=True)

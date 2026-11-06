@@ -15,7 +15,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from app.models.notification import Notification
+from app.services.notification_service import notify
 from app.models.store_order_backlog import StoreOrderBacklog
 
 RETRYABLE_REASONS = frozenset({"usage_quota_exceeded"})
@@ -23,17 +23,9 @@ RETRYABLE_REASONS = frozenset({"usage_quota_exceeded"})
 
 def _alert_once(db: Session, *, merchant_id: UUID, store_id: UUID, kind: str, resource_id: str,
                 title: str, message: str, metadata: dict) -> None:
-    exists = db.query(Notification.id).filter(
-        Notification.store_id == store_id,
-        Notification.notification_type == kind,
-        Notification.resource_id == resource_id,
-    ).first()
-    if exists is None:
-        db.add(Notification(
-            merchant_id=merchant_id, store_id=store_id, environment="live",
-            notification_type=kind, severity="warning", title=title, message=message[:2000],
-            resource_type="store_order", resource_id=resource_id, metadata_json=metadata,
-        ))
+    notify(db, merchant_id=merchant_id, store_id=store_id, environment="live", kind=kind, severity="warning",
+           title=title, message=message, resource_type="store_order", resource_id=resource_id,
+           metadata=metadata, dedupe=True)
 
 
 def handle_unprocessable_delivery(

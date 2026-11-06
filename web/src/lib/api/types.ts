@@ -272,12 +272,16 @@ export interface CreateApiKeyRequest {
 }
 
 
+export type NotificationCategory = 'orders' | 'shipping' | 'inventory' | 'integrations' | 'account' | 'system';
+export type NotificationSeverity = 'info' | 'success' | 'warning' | 'error' | 'critical';
+
 export interface DashboardNotification {
   id: string;
   environment: Environment;
   store_id?: string | null;
   notification_type: string;
-  severity: 'info' | 'warning' | 'critical' | 'success';
+  category?: NotificationCategory;
+  severity: NotificationSeverity;
   title: string;
   message: string;
   resource_type?: string | null;
@@ -290,7 +294,21 @@ export interface DashboardNotification {
 export interface NotificationPage {
   data: DashboardNotification[];
   unread_count: number;
-  pagination: { total: number; limit: number };
+  pagination: { total: number; limit: number; has_more?: boolean; next_cursor?: string | null };
+}
+
+export interface NotificationFilters {
+  category?: NotificationCategory;
+  severity?: NotificationSeverity | 'actionable';
+  unreadOnly?: boolean;
+  cursor?: string | null;
+}
+
+export interface NotificationSummary {
+  unread_count: number;
+  actionable_unread: number;
+  by_category: Partial<Record<NotificationCategory, number>>;
+  latest: DashboardNotification | null;
 }
 
 export interface WebhookEndpoint {

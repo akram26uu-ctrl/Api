@@ -19,6 +19,7 @@ interface DashboardHeaderProps {
   onManageStores: () => void;
   onOpenAccountSettings: () => void;
   onToggleMobileSidebar?: () => void;
+  onNavigate?: (tab: string) => void;
   title: string;
   session: AuthSession;
   onLogout: () => void;
@@ -33,6 +34,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   onManageStores,
   onOpenAccountSettings,
   onToggleMobileSidebar,
+  onNavigate,
   title,
   session,
   onLogout
@@ -123,7 +125,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
 
       {/* End: notifications, language and account */}
       <div className="flex items-center gap-0.5 sm:gap-2 shrink-0 sm:ps-3 sm:border-s border-white/10">
-        {selectedStoreId && <NotificationsCenter environment={environment} />}
+        {selectedStoreId && <NotificationsCenter environment={environment} storeId={selectedStoreId} onNavigate={onNavigate} />}
 
         {/* Phones: the language switcher lives in the side menu. */}
         <div className="hidden sm:flex items-center shrink-0">

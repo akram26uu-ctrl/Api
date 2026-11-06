@@ -16,6 +16,7 @@ from sqlalchemy import or_, select
 
 from app.db.database import SessionLocal
 from app.models.webhook_delivery import WebhookDelivery
+from app.services.notification_service import notify
 from app.services.webhook_service import WebhookService
 
 logger = logging.getLogger("ordium.webhooks")
@@ -23,6 +24,7 @@ MAX_ATTEMPTS = 8
 PROCESSING_LEASE_SECONDS = 300
 BACKOFF_BASE_SECONDS = 15
 BACKOFF_MAX_SECONDS = 3600
+FAILURE_ALERT_WINDOW = timedelta(hours=6)
 
 
 class _NoRedirectHandler(HTTPRedirectHandler):
@@ -91,6 +93,19 @@ def _deliver(delivery: WebhookDelivery) -> tuple[bool, str | None]:
 
 
 
+def _notify_failed(db, delivery: WebhookDelivery, error: str | None) -> None:
+    """One alert per endpoint every few hours, however many deliveries fail."""
+    endpoint = delivery.endpoint
+    if endpoint is None:
+        return
+    notify(db, merchant_id=endpoint.merchant_id, environment=endpoint.environment, store_id=endpoint.store_id,
+           kind="webhook.delivery_failed", severity="error", title="Webhook deliveries are failing",
+           message=f"{delivery.event_type} could not be delivered to {endpoint.url} after {delivery.attempts} attempts ({error or 'unknown error'}).",
+           resource_type="webhook_endpoint", resource_id=endpoint.id,
+           metadata={"url": endpoint.url, "event_type": delivery.event_type, "error": error, "attempts": delivery.attempts},
+           dedupe=FAILURE_ALERT_WINDOW)
+
+
 def dispatch_delivery(db, delivery_id) -> tuple[bool, str | None, int | None, float | None]:
     """Deliver one already-created webhook delivery and persist its result."""
     from uuid import UUID
@@ -145,6 +160,7 @@ def dispatch_once() -> bool:
             delivery.status = "failed"
             delivery.processing_started_at = None
             delivery.last_error = error
+            _notify_failed(db, delivery, error)
         else:
             delivery.status = "pending"
             delivery.processing_started_at = None

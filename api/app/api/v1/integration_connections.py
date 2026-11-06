@@ -22,6 +22,7 @@ from app.models.store import Store
 from app.services.store_delivery_service import handle_unprocessable_delivery
 from app.models.store_integration import StoreIntegration
 from app.services.audit_service import AuditService
+from app.services.notification_service import notify
 
 logger = logging.getLogger("ordium.integrations")
 router = APIRouter(prefix="/integrations", tags=["Store integrations"])
@@ -253,6 +254,11 @@ def create_connection(
         environment=current.environment,
         request_id=getattr(request.state, "request_id", None),
     )
+    notify(db, merchant_id=current.merchant_id, environment=current.environment, store_id=item.store_id,
+           kind="integration.connected", severity="success", title="Store connected",
+           message=f"{item.display_name} ({item.platform}) is connected; new orders will arrive automatically.",
+           resource_type="store_integration", resource_id=item.id,
+           metadata={"platform": item.platform, "display_name": item.display_name})
     db.commit()
     db.refresh(item)
     return {
@@ -304,6 +310,18 @@ def set_connection_active(
         environment=current.environment,
         request_id=getattr(request.state, "request_id", None),
     )
+    if secret_update is not None:
+        notify(db, merchant_id=current.merchant_id, environment=current.environment, store_id=item.store_id,
+               kind="integration.secret_updated", severity="info", title="Store signing secret updated",
+               message=f"The signing secret for {item.display_name} ({item.platform}) was changed.",
+               resource_type="store_integration", resource_id=item.id,
+               metadata={"platform": item.platform, "display_name": item.display_name})
+    if active is not None:
+        notify(db, merchant_id=current.merchant_id, environment=current.environment, store_id=item.store_id,
+               kind="integration.enabled" if active else "integration.disabled", severity="info" if active else "warning", title="Store connection updated",
+               message=f"{item.display_name} ({item.platform}) was {'enabled' if active else 'paused'}.",
+               resource_type="store_integration", resource_id=item.id,
+               metadata={"platform": item.platform, "display_name": item.display_name})
     db.commit()
     db.refresh(item)
     return _response(item, public_base_url(request))
@@ -336,6 +354,11 @@ def delete_connection(
         environment=current.environment,
         request_id=getattr(request.state, "request_id", None),
     )
+    notify(db, merchant_id=current.merchant_id, environment=current.environment, store_id=item.store_id,
+           kind="integration.disconnected", severity="warning", title="Store disconnected",
+           message=f"{item.display_name} ({item.platform}) was disconnected; its orders will no longer be received.",
+           resource_type="store_integration", resource_id=item.id,
+           metadata={"platform": item.platform, "display_name": item.display_name})
     db.delete(item)
     db.commit()
     return Response(status_code=204)

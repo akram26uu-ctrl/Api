@@ -1019,10 +1019,10 @@
       "mark_all": "Tout marquer comme lu",
       "loading": "Chargement des notifications…",
       "empty": "Vous êtes à jour.",
-      "empty_desc": "Les alertes de risque apparaîtront ici.",
+      "empty_desc": "Les événements importants des commandes, de l’expédition, du stock, des intégrations et du compte apparaissent ici.",
       "load_error": "Impossible de charger les notifications.",
       "read_error": "Impossible de mettre à jour les notifications.",
-      "subtitle": "Espace marchand",
+      "subtitle": "Tous les événements importants de votre boutique",
       "types": {
         "risk_review": {
           "title": "Commande à vérifier",
@@ -1043,6 +1043,82 @@
         "store_queued": {
           "title": "Commande de la boutique en attente",
           "message": "La commande {order} de {platform} sera traitée automatiquement dès que votre quota mensuel le permettra."
+        },
+        "security_api_key_created": {
+          "title": "Clé API créée",
+          "message": "La clé « {key_name} » a été créée. Si ce n’est pas vous, révoquez-la."
+        },
+        "security_api_key_revoked": {
+          "title": "Clé API révoquée",
+          "message": "La clé « {key_name} » a été révoquée et ne fonctionne plus."
+        },
+        "security_api_key_rotated": {
+          "title": "Clé API renouvelée",
+          "message": "La clé « {key_name} » a été renouvelée ; l’ancien secret ne fonctionne plus."
+        },
+        "integration_connected": {
+          "title": "Boutique connectée",
+          "message": "{display_name} ({platform}) est connectée ; les nouvelles commandes arriveront automatiquement."
+        },
+        "integration_disconnected": {
+          "title": "Boutique déconnectée",
+          "message": "{display_name} ({platform}) a été déconnectée ; ses commandes n’arriveront plus."
+        },
+        "integration_enabled": {
+          "title": "Connexion reprise",
+          "message": "Les commandes de {display_name} ({platform}) sont de nouveau reçues."
+        },
+        "integration_disabled": {
+          "title": "Connexion en pause",
+          "message": "Les commandes de {display_name} ({platform}) ne sont plus reçues."
+        },
+        "integration_secret_updated": {
+          "title": "Secret de signature modifié",
+          "message": "Le secret de signature de {display_name} ({platform}) a été modifié."
+        },
+        "webhook_endpoint_created": {
+          "title": "Webhook ajouté",
+          "message": "Les événements seront envoyés à {url}."
+        },
+        "webhook_endpoint_disabled": {
+          "title": "Webhook désactivé",
+          "message": "Les événements ne sont plus envoyés à {url}."
+        },
+        "webhook_delivery_failed": {
+          "title": "Échec des webhooks",
+          "message": "{event_type} n’a pas pu être livré à {url} après {attempts} tentatives ({error}). Vérifiez le serveur destinataire."
+        },
+        "usage_quota_warning": {
+          "title": "Quota mensuel presque atteint",
+          "message": "{used} commandes réelles sur {limit} utilisées sur la période."
+        },
+        "usage_quota_reached": {
+          "title": "Quota mensuel atteint",
+          "message": "Les {limit} commandes sont utilisées. Les nouvelles commandes sont refusées jusqu’au {period_end} ou à un changement d’offre."
+        },
+        "inventory_low_stock": {
+          "title": "Stock bas",
+          "message": "Il reste {available} unités de {name} ({sku})."
+        },
+        "inventory_out_of_stock": {
+          "title": "Rupture de stock",
+          "message": "{name} ({sku}) est en rupture ; les nouvelles commandes seront mises en attente."
+        },
+        "order_whatsapp_failed": {
+          "title": "Confirmation WhatsApp non envoyée",
+          "message": "La confirmation de la commande {order} n’a pas pu être envoyée ({error}). Confirmez par téléphone."
+        },
+        "shipment_held": {
+          "title": "Expédition en attente",
+          "message": "Une expédition attend votre décision : {reason}"
+        },
+        "shipment_dispatch_failed": {
+          "title": "Expédition non envoyée",
+          "message": "Le transporteur l’a refusée : {error}"
+        },
+        "shipment_problem": {
+          "title": "Problème de livraison",
+          "message": "Le transporteur signale : {status}."
         }
       },
       "outcomes": {
@@ -1059,6 +1135,23 @@
       },
       "reasons": {
         "usage_quota_exceeded": "le quota mensuel de commandes est atteint"
+      },
+      "empty_filtered": "Aucune notification dans cette section.",
+      "load_more": "Afficher plus",
+      "unread_only": "Non lues",
+      "all": "Toutes",
+      "needs_action": "{count} à traiter",
+      "just_now": "à l’instant",
+      "new_toast": "Nouvelle notification",
+      "open_action": "Ouvrir",
+      "categories": {
+        "all": "Toutes",
+        "orders": "Commandes",
+        "shipping": "Expédition",
+        "inventory": "Stock",
+        "integrations": "Intégrations",
+        "account": "Compte",
+        "system": "Autres"
       }
     },
     "stores": {

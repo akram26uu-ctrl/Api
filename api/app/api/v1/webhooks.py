@@ -9,6 +9,7 @@ from app.models.api_key import ApiKey
 from app.models.webhook_endpoint import WebhookEndpoint
 from app.models.webhook_delivery import WebhookDelivery
 from app.schemas.webhook import WebhookCreate, WebhookCreateResponse, WebhookResponse, WebhookTestResponse
+from app.services.notification_service import notify
 from app.services.webhook_service import WebhookService
 from app.api.store_scope import requested_store_id
 
@@ -31,6 +32,11 @@ def create_webhook(data: WebhookCreate, db: Session = Depends(get_database), cur
         endpoint, secret = WebhookService(db).create_endpoint(current.merchant_id, current.environment, str(data.url), data.events, selected_store)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+    notify(db, merchant_id=current.merchant_id, environment=endpoint.environment, store_id=endpoint.store_id,
+           kind="webhook.endpoint_created", severity="info", title="Webhook endpoint added",
+           message=f"Events will be sent to {endpoint.url}.",
+           resource_type="webhook_endpoint", resource_id=endpoint.id,
+           metadata={"url": endpoint.url, "events": endpoint.events or []})
     db.commit(); db.refresh(endpoint)
     return WebhookCreateResponse(id=str(endpoint.id), environment=endpoint.environment, url=endpoint.url, events=endpoint.events or [], signing_secret=secret, store_id=str(endpoint.store_id) if endpoint.store_id else None)
 
@@ -67,6 +73,10 @@ def disable_webhook(endpoint_id: UUID, store_id: str | None = Query(default=None
     if endpoint is None or endpoint.environment != current.environment:
         raise HTTPException(404, "Webhook endpoint not found")
     endpoint.is_active = False
+    notify(db, merchant_id=current.merchant_id, environment=endpoint.environment, store_id=endpoint.store_id,
+           kind="webhook.endpoint_disabled", severity="warning", title="Webhook endpoint disabled",
+           message=f"Events are no longer sent to {endpoint.url}.",
+           resource_type="webhook_endpoint", resource_id=endpoint.id, metadata={"url": endpoint.url})
     db.commit(); db.refresh(endpoint)
     return WebhookResponse(id=str(endpoint.id), environment=endpoint.environment, url=endpoint.url, events=endpoint.events or [], is_active=endpoint.is_active, created_at=endpoint.created_at, store_id=str(endpoint.store_id) if endpoint.store_id else None)
 

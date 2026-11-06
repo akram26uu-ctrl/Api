@@ -26,6 +26,7 @@ def _release_backorders(product_ids: set, db: Session) -> None:
 on_stock_increased: Callable[[set, Session], None] = _release_backorders
 
 SALES_WINDOW_DAYS = 14
+STOCK_ALERT_WINDOW = timedelta(hours=24)
 logger = logging.getLogger(__name__)
 
 
@@ -108,6 +109,7 @@ class InventoryService:
             ProductCarrierLink.carrier_account_id == account.id)}
         by_sku = self._products_by_sku(account.store_id)
         increased: set = set()
+        decreased: set = set()
         for info in stock:
             warehouse = warehouses.get(info.warehouse_external_id)
             if warehouse is None:
@@ -140,7 +142,11 @@ class InventoryService:
                 self._move(product.id, warehouse.id, delta, "sync")
                 if delta > 0:
                     increased.add(product.id)
+                else:
+                    decreased.add(product.id)
         self.db.flush()
+        if decreased:
+            self.check_stock_alerts(decreased)
         if increased:
             on_stock_increased(increased, self.db)
 
@@ -198,6 +204,7 @@ class InventoryService:
         ]
         self._set_state(shipment, "reserved")
         self.db.flush()
+        self.check_stock_alerts({product_id for product_id, _ in merged})
 
     @staticmethod
     def _parsed(shipment: Shipment):
@@ -273,6 +280,42 @@ class InventoryService:
             return False
         days = ShippingSettingsService(self.db).get_or_default(product.store_id).low_stock_days
         return available / avg < days
+
+    def check_stock_alerts(self, product_ids) -> None:
+        """Alert when stock runs out or drops below the store's low-stock days.
+
+        Re-alerts at most once per product per ``STOCK_ALERT_WINDOW`` while
+        the condition lasts. Inventory is shared by both environments, so the
+        alert is filed under LIVE like other store-level alerts.
+        """
+        from app.services.notification_service import notify
+        from app.services.shipping_settings_service import ShippingSettingsService
+
+        settings_service = ShippingSettingsService(self.db)
+        averages: dict = {}
+        for product_id in product_ids:
+            product = self.db.get(Product, product_id)
+            if product is None or product.store_id is None:
+                continue
+            if not settings_service.get_or_default(product.store_id).notify_on_low_stock:
+                continue
+            available = self.total_available(product.id)
+            if available <= 0:
+                kind, severity, title = "inventory.out_of_stock", "error", "Product out of stock"
+                message = f"{product.name} ({product.sku}) has no stock left; new orders for it will be held."
+            else:
+                if product.store_id not in averages:
+                    averages[product.store_id] = self.daily_averages(product.store_id)
+                if product.fulfillment != "carrier" or not self.is_low(product, averages[product.store_id]):
+                    continue
+                kind, severity, title = "inventory.low_stock", "warning", "Stock running low"
+                message = f"{product.name} ({product.sku}) has {available} units left."
+            notify(self.db, merchant_id=product.merchant_id, environment="live", store_id=product.store_id,
+                   kind=kind, severity=severity, title=title, message=message,
+                   resource_type="product", resource_id=product.id,
+                   metadata={"product_id": str(product.id), "sku": product.sku, "name": product.name,
+                             "available": available},
+                   dedupe=STOCK_ALERT_WINDOW)
 
     # ---- deposits -------------------------------------------------------
     def receive_deposit(self, deposit: StockDeposit) -> None:

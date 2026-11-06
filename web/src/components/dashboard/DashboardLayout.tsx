@@ -171,7 +171,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ session, onLog
     <div className="dashboard-shell flex h-[100dvh] min-h-0 text-[var(--ordium-text)] overflow-hidden">
       <DashboardSidebar activeTab={activeTab} onSelectTab={navigateTab} mobileOpen={isMobileSidebarOpen} onCloseMobile={() => setIsMobileSidebarOpen(false)} />
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <DashboardHeader environment={environment} onEnvironmentChange={handleEnvironmentChange} stores={stores} selectedStoreId={selectedStoreId} onStoreChange={handleStoreChange} onManageStores={() => navigateTab('settings/stores')} onOpenAccountSettings={() => navigateTab('settings/account')} onToggleMobileSidebar={() => setIsMobileSidebarOpen(prev => !prev)} title={getTabTitle()} session={currentSession} onLogout={onLogout} />
+        <DashboardHeader environment={environment} onEnvironmentChange={handleEnvironmentChange} stores={stores} selectedStoreId={selectedStoreId} onStoreChange={handleStoreChange} onManageStores={() => navigateTab('settings/stores')} onOpenAccountSettings={() => navigateTab('settings/account')} onToggleMobileSidebar={() => setIsMobileSidebarOpen(prev => !prev)} onNavigate={navigateTab} title={getTabTitle()} session={currentSession} onLogout={onLogout} />
         <main className="dashboard-main flex-1 overflow-y-auto" key={`${environment}-${selectedStoreId || 'none'}-${keyRefreshCounter}`}>
           {storesLoading ? (
             <div className="min-h-full flex items-center justify-center text-sm text-[var(--ordium-muted)]" role="status">{t('dashboard.stores.loading', 'جارٍ تحميل المتاجر…')}</div>

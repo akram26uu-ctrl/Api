@@ -16,7 +16,7 @@ from app.models.carrier_account import CarrierAccount
 from app.models.carrier_warehouse import CarrierWarehouse
 from app.models.enums import OrderStatus, RiskDecision
 from app.models.merchant import Merchant
-from app.models.notification import Notification
+from app.services.notification_service import notify
 from app.models.order import Order
 from app.models.product import Product
 from app.models.shipment import Shipment
@@ -104,13 +104,12 @@ class ShippingService:
         shipment.next_attempt_at = self._due(shipment.store_id, now)
 
     def _notify(self, shipment: Shipment, kind: str, title: str, message: str, severity: str = "warning") -> None:
-        self.db.add(Notification(
-            merchant_id=shipment.merchant_id, store_id=shipment.store_id, environment=shipment.environment,
-            notification_type=kind, severity=severity, title=title, message=message,
-            resource_type="shipment", resource_id=str(shipment.id),
-            metadata_json={"shipment_id": str(shipment.id), "order_id": str(shipment.order_id),
-                           "status": shipment.status, "hold_reason": shipment.hold_reason},
-        ))
+        notify(self.db, merchant_id=shipment.merchant_id, store_id=shipment.store_id, environment=shipment.environment,
+               kind=kind, severity=severity, title=title, message=message,
+               resource_type="shipment", resource_id=shipment.id,
+               metadata={"shipment_id": str(shipment.id), "order_id": str(shipment.order_id),
+                         "status": shipment.status, "hold_reason": shipment.hold_reason,
+                         "tracking_number": shipment.tracking_number})
 
     def _notify_hold(self, shipment: Shipment) -> None:
         if shipment.store_id is None or shipment.hold_reason is None:

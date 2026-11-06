@@ -8,6 +8,7 @@ from app.models.store import Store
 from app.schemas.api_key import ApiKeyCreate, ApiKeyCreateResponse, ApiKeyResponse
 from app.services.api_key_service import ApiKeyService
 from app.services.audit_service import AuditService
+from app.services.notification_service import notify
 
 router = APIRouter(prefix="/api-keys", tags=["API Keys"])
 
@@ -40,6 +41,11 @@ def create_api_key(
         environment=key.environment, request_id=getattr(request.state, "request_id", None),
         metadata={"created_environment": key.environment},
     )
+    notify(db, merchant_id=current.merchant_id, environment=key.environment, store_id=key.store_id,
+           kind="security.api_key_created", severity="info", title="API key created",
+           message=f"API key '{key.name}' was created.",
+           resource_type="api_key", resource_id=key.id,
+           metadata={"key_name": key.name, "environment": key.environment})
     db.commit(); db.refresh(key)
     return ApiKeyCreateResponse(id=str(key.id), name=key.name, environment=key.environment, scopes=key.scopes, api_key=raw, expires_at=key.expires_at, store_id=str(key.store_id) if key.store_id else None)
 
@@ -89,6 +95,11 @@ def revoke_api_key(
         raise HTTPException(400, "The currently authenticated key cannot revoke itself")
     key.is_active = False
     AuditService(db).record(action="api_key.revoked", resource_type="api_key", resource_id=key.id, merchant_id=current.merchant_id, api_key_id=current.id, environment=key.environment, request_id=getattr(request.state, "request_id", None))
+    notify(db, merchant_id=current.merchant_id, environment=key.environment, store_id=key.store_id,
+           kind="security.api_key_revoked", severity="warning", title="API key revoked",
+           message=f"API key '{key.name}' was revoked and can no longer call the API.",
+           resource_type="api_key", resource_id=key.id,
+           metadata={"key_name": key.name, "environment": key.environment})
     db.commit(); db.refresh(key)
     return ApiKeyResponse(id=str(key.id), name=key.name, environment=key.environment, scopes=key.scopes or [], is_active=key.is_active, created_at=key.created_at, last_used_at=key.last_used_at, expires_at=key.expires_at, store_id=str(key.store_id) if key.store_id else None)
 
@@ -140,6 +151,11 @@ def rotate_api_key(
     new_key.expires_at = key.expires_at
     key.is_active = False
     AuditService(db).record(action="api_key.rotated", resource_type="api_key", resource_id=new_key.id, merchant_id=current.merchant_id, api_key_id=current.id, environment=new_key.environment, request_id=getattr(request.state, "request_id", None), metadata={"replaced_key_id": str(key.id)})
+    notify(db, merchant_id=current.merchant_id, environment=new_key.environment, store_id=new_key.store_id,
+           kind="security.api_key_rotated", severity="info", title="API key rotated",
+           message=f"API key '{new_key.name}' was rotated; the previous secret stopped working.",
+           resource_type="api_key", resource_id=new_key.id,
+           metadata={"key_name": new_key.name, "environment": new_key.environment})
     db.commit(); db.refresh(new_key)
     return ApiKeyCreateResponse(id=str(new_key.id), name=new_key.name, environment=new_key.environment, scopes=new_key.scopes or [], api_key=raw, expires_at=new_key.expires_at, store_id=str(new_key.store_id) if new_key.store_id else None)
 

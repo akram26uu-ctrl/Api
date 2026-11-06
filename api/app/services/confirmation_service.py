@@ -10,7 +10,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from app.models.enums import OrderStatus
-from app.models.notification import Notification
+from app.services.notification_service import notify as notify_merchant
 from app.models.order import Order
 from app.models.order_confirmation_attempt import OrderConfirmationAttempt
 from app.services.webhook_service import WebhookService
@@ -56,19 +56,20 @@ def apply_confirmation(
 
     if notify:
         severity = {"confirmed": "info", "cancelled": "warning"}.get(outcome, "warning")
-        db.add(Notification(
+        notify_merchant(
+            db,
             merchant_id=order.merchant_id,
             store_id=order.store_id,
             environment=order.environment,
-            notification_type=f"order.confirmation.{outcome}",
+            kind=f"order.confirmation.{outcome}",
             severity=severity,
             title=_TITLES.get(outcome, "Order confirmation update"),
             message=f"Order {order.external_order_id}: customer confirmation result is {outcome.upper()} ({channel}).",
             resource_type="order",
-            resource_id=str(order.id),
-            metadata_json={"order_id": str(order.id), "external_order_id": order.external_order_id,
-                           "channel": channel, "outcome": outcome},
-        ))
+            resource_id=order.id,
+            metadata={"order_id": str(order.id), "external_order_id": order.external_order_id,
+                      "channel": channel, "outcome": outcome},
+        )
 
     WebhookService(db).enqueue(
         order.merchant_id, order.environment, "order.confirmation.updated",

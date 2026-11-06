@@ -27,6 +27,7 @@ _ALLOWED = (
     re.compile(r"^/risk-features$"),
     re.compile(r"^/identity-graph$"),
     re.compile(r"^/notifications$"),
+    re.compile(r"^/notifications/summary$"),
     re.compile(r"^/notifications/[0-9a-fA-F-]{36}/read$"),
     re.compile(r"^/notifications/read-all$"),
     re.compile(r"^/audit-logs$"),

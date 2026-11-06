@@ -7,7 +7,7 @@ import { CONTROL_PLANE_CONFIG } from './controlPlane';
 import { notifySessionExpired } from './sessionEvents';
 import {
   ApiErrorResponse, ApiKey, CreateOrderRequest, Environment, IdentityGraphData,
-  MetricsSummary, Order, OrderListQuery, OrderOutcome, RiskAssessment, RiskCategoryBreakdown, RiskSignal, DashboardNotification, NotificationPage,
+  MetricsSummary, Order, OrderListQuery, OrderOutcome, RiskAssessment, RiskCategoryBreakdown, RiskSignal, DashboardNotification, NotificationPage, NotificationCategory, NotificationFilters, NotificationSummary,
   UsageQuota, WebhookDeliveryLog, WebhookEndpoint, Store, IntegrationConnection, CreatedIntegrationConnection, IntegrationPlatform, OrderStatus, OrderConfirmationAttempt, OrderConfirmationHistory, OrderConfirmationMetrics, ConfirmationSettings,
 } from './types';
 import { MockDatabase } from './mockDatabase';
@@ -327,17 +327,32 @@ class OrdiumClientService {
     return ordiumFetch<IdentityGraphData>(`/identity-graph?limit=500${activeStoreId ? `&store_id=${encodeURIComponent(activeStoreId)}` : ''}`);
   }
 
-  async getNotifications(limit = 25): Promise<NotificationPage> {
-    if (DEMO_MODE) return { data: [], unread_count: 0, pagination: { total: 0, limit } };
-    return ordiumFetch<NotificationPage>(`/notifications?limit=${Math.min(Math.max(limit, 1), 100)}${activeStoreId ? `&store_id=${encodeURIComponent(activeStoreId)}` : ''}`);
+  async getNotifications(limit = 25, filters: NotificationFilters = {}): Promise<NotificationPage> {
+    if (DEMO_MODE) return { data: [], unread_count: 0, pagination: { total: 0, limit, has_more: false, next_cursor: null } };
+    const params = new URLSearchParams({ limit: String(Math.min(Math.max(limit, 1), 100)) });
+    if (filters.category) params.set('category', filters.category);
+    if (filters.severity) params.set('severity', filters.severity);
+    if (filters.unreadOnly) params.set('unread_only', 'true');
+    if (filters.cursor) params.set('cursor', filters.cursor);
+    if (activeStoreId) params.set('store_id', activeStoreId);
+    return ordiumFetch<NotificationPage>(`/notifications?${params.toString()}`);
+  }
+
+  async getNotificationSummary(): Promise<NotificationSummary> {
+    if (DEMO_MODE) return { unread_count: 0, actionable_unread: 0, by_category: {}, latest: null };
+    return ordiumFetch<NotificationSummary>(`/notifications/summary${activeStoreId ? `?store_id=${encodeURIComponent(activeStoreId)}` : ''}`);
   }
 
   async markNotificationRead(id: string): Promise<DashboardNotification> {
     return ordiumFetch<DashboardNotification>(`/notifications/${encodeURIComponent(id)}/read${activeStoreId ? `?store_id=${encodeURIComponent(activeStoreId)}` : ''}`, { method: 'POST' });
   }
 
-  async markAllNotificationsRead(): Promise<{ updated: number }> {
-    return ordiumFetch<{ updated: number }>(`/notifications/read-all${activeStoreId ? `?store_id=${encodeURIComponent(activeStoreId)}` : ''}`, { method: 'POST' });
+  async markAllNotificationsRead(category?: NotificationCategory): Promise<{ updated: number }> {
+    const params = new URLSearchParams();
+    if (category) params.set('category', category);
+    if (activeStoreId) params.set('store_id', activeStoreId);
+    const query = params.toString();
+    return ordiumFetch<{ updated: number }>(`/notifications/read-all${query ? `?${query}` : ''}`, { method: 'POST' });
   }
 
   async getUsage(): Promise<UsageQuota> {

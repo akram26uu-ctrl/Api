@@ -18,7 +18,7 @@ from app.models.idempotency_record import IdempotencyRecord
 from app.models.merchant import Merchant
 from app.models.order import Order
 from app.models.order_item import OrderItem
-from app.models.notification import Notification
+from app.services.notification_service import notify
 from app.repositories.address_identifier_repository import AddressIdentifierRepository
 from app.repositories.device_identifier_repository import DeviceIdentifierRepository
 from app.repositories.idempotency_repository import IdempotencyRepository
@@ -319,24 +319,25 @@ class OrderService:
                     f"Order {order.external_order_id} received a risk score of {risk_result.score} "
                     f"and was marked {risk_result.decision.value.upper()}."
                 )
-                self.db.add(Notification(
+                notify(
+                    self.db,
                     merchant_id=merchant_id,
                     store_id=store_id,
                     environment=environment,
-                    notification_type=f"order.risk.{risk_result.decision.value}",
+                    kind=f"order.risk.{risk_result.decision.value}",
                     severity=severity,
                     title=title,
                     message=message,
                     resource_type="order",
-                    resource_id=str(order.id),
-                    metadata_json={
+                    resource_id=order.id,
+                    metadata={
                         "order_id": str(order.id),
                         "external_order_id": order.external_order_id,
                         "score": risk_result.score,
                         "decision": risk_result.decision.value,
                         "signal_count": len(risk_result.events),
                     },
-                ))
+                )
             self.db.commit()
             self.db.refresh(order)
             return OrderCreationResult(

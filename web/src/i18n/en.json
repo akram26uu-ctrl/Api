@@ -1018,10 +1018,10 @@
       "mark_all": "Mark all read",
       "loading": "Loading notifications…",
       "empty": "You are all caught up.",
-      "empty_desc": "Actionable risk alerts will appear here.",
+      "empty_desc": "Important order, shipping, inventory, integration and account events appear here.",
       "load_error": "Unable to load notifications.",
       "read_error": "Unable to update notifications.",
-      "subtitle": "Merchant workspace",
+      "subtitle": "Every important event in your store",
       "types": {
         "risk_review": {
           "title": "Order requires review",
@@ -1042,6 +1042,82 @@
         "store_queued": {
           "title": "A store order is waiting",
           "message": "Order {order} from {platform} will be processed automatically once your monthly quota allows."
+        },
+        "security_api_key_created": {
+          "title": "API key created",
+          "message": "API key “{key_name}” was created. If this wasn’t you, revoke it now."
+        },
+        "security_api_key_revoked": {
+          "title": "API key revoked",
+          "message": "API key “{key_name}” was revoked and no longer works."
+        },
+        "security_api_key_rotated": {
+          "title": "API key rotated",
+          "message": "API key “{key_name}” was rotated; the old secret stopped working."
+        },
+        "integration_connected": {
+          "title": "Store connected",
+          "message": "{display_name} ({platform}) is connected; new orders will arrive automatically."
+        },
+        "integration_disconnected": {
+          "title": "Store disconnected",
+          "message": "{display_name} ({platform}) was disconnected; its orders will no longer arrive."
+        },
+        "integration_enabled": {
+          "title": "Store connection resumed",
+          "message": "Orders from {display_name} ({platform}) are being received again."
+        },
+        "integration_disabled": {
+          "title": "Store connection paused",
+          "message": "Orders from {display_name} ({platform}) are no longer received."
+        },
+        "integration_secret_updated": {
+          "title": "Store signing secret changed",
+          "message": "The signing secret for {display_name} ({platform}) was changed."
+        },
+        "webhook_endpoint_created": {
+          "title": "Webhook endpoint added",
+          "message": "Events will be sent to {url}."
+        },
+        "webhook_endpoint_disabled": {
+          "title": "Webhook endpoint disabled",
+          "message": "Events are no longer sent to {url}."
+        },
+        "webhook_delivery_failed": {
+          "title": "Webhook deliveries are failing",
+          "message": "{event_type} could not be delivered to {url} after {attempts} attempts ({error}). Check the receiving server."
+        },
+        "usage_quota_warning": {
+          "title": "Monthly order quota almost used",
+          "message": "{used} of {limit} live orders used this period."
+        },
+        "usage_quota_reached": {
+          "title": "Monthly order quota reached",
+          "message": "All {limit} live orders are used. New orders are refused until {period_end} or a plan upgrade."
+        },
+        "inventory_low_stock": {
+          "title": "Stock running low",
+          "message": "{available} units of {name} ({sku}) left."
+        },
+        "inventory_out_of_stock": {
+          "title": "Out of stock",
+          "message": "{name} ({sku}) is out of stock; new orders for it will be held."
+        },
+        "order_whatsapp_failed": {
+          "title": "WhatsApp confirmation not sent",
+          "message": "The confirmation for order {order} could not be sent ({error}). Confirm it by phone."
+        },
+        "shipment_held": {
+          "title": "Shipment on hold",
+          "message": "A shipment is waiting for your decision: {reason}"
+        },
+        "shipment_dispatch_failed": {
+          "title": "Shipment could not be sent",
+          "message": "The carrier refused it: {error}"
+        },
+        "shipment_problem": {
+          "title": "Delivery problem",
+          "message": "The carrier reported: {status}."
         }
       },
       "outcomes": {
@@ -1058,6 +1134,23 @@
       },
       "reasons": {
         "usage_quota_exceeded": "the monthly order quota has been reached"
+      },
+      "empty_filtered": "No notifications in this section.",
+      "load_more": "Show more",
+      "unread_only": "Unread",
+      "all": "All",
+      "needs_action": "{count} need action",
+      "just_now": "just now",
+      "new_toast": "New notification",
+      "open_action": "Open",
+      "categories": {
+        "all": "All",
+        "orders": "Orders",
+        "shipping": "Shipping",
+        "inventory": "Inventory",
+        "integrations": "Integrations",
+        "account": "Account",
+        "system": "Other"
       }
     },
     "stores": {
