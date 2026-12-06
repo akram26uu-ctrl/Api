@@ -8,7 +8,7 @@ import { notifyPermissionsStale, notifySessionExpired } from './sessionEvents';
 import {
   ApiErrorResponse, ApiKey, CreateOrderRequest, Environment, IdentityGraphData,
   MetricsSummary, Order, OrderListQuery, OrderOutcome, RiskAssessment, RiskCategoryBreakdown, RiskSignal, DashboardNotification, NotificationPage, NotificationCategory, NotificationFilters, NotificationSummary,
-  UsageQuota, BillingCatalog, BillingPayment, BillingCheckoutRequest, WebhookDeliveryLog, WebhookEndpoint, Store, IntegrationConnection, CreatedIntegrationConnection, IntegrationPlatform, OrderStatus, OrderConfirmationAttempt, OrderConfirmationHistory, OrderConfirmationMetrics, ConfirmationSettings,
+  UsageQuota, BillingCatalog, BillingPayment, BillingCheckoutRequest, WebhookDeliveryLog, WebhookEndpoint, Store, IntegrationConnection, CreatedIntegrationConnection, RotatedIntegrationWebhookToken, IntegrationPlatform, OrderStatus, OrderConfirmationAttempt, OrderConfirmationHistory, OrderConfirmationMetrics, ConfirmationSettings,
   ConfirmationQueuePage, ConfirmationQueueScope, ConfirmationClaim, OrderEditPatch, OrderEditResult, GeoWilaya,
 } from './types';
 import { MockDatabase } from './mockDatabase';
@@ -301,6 +301,14 @@ class OrdiumClientService {
       method: 'PATCH',
       body: JSON.stringify({ webhook_secret: webhookSecret }),
     });
+  }
+
+  /** Generate a new Ayor webhook URL; the previous token is invalidated immediately. */
+  async rotateAyorWebhookToken(id: string): Promise<RotatedIntegrationWebhookToken> {
+    return ordiumFetch<RotatedIntegrationWebhookToken>(
+      `/integrations/connections/${encodeURIComponent(id)}/rotate-webhook-token`,
+      { method: 'POST' },
+    );
   }
 
   async setIntegrationConnectionActive(id: string, active: boolean): Promise<IntegrationConnection> {
