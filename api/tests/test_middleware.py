@@ -100,3 +100,37 @@ def test_cross_cutting_middleware_is_separate_from_main():
     assert "RequestSizeLimitMiddleware" in registered
     assert "SecurityHeadersMiddleware" in registered
     assert "RequestLoggingMiddleware" in registered
+
+def test_ayor_path_token_is_redacted_from_access_logs(caplog):
+    import logging
+
+    from app.middleware.request_logging import RequestLoggingMiddleware
+
+    async def inner(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"{}"})
+
+    middleware = RequestLoggingMiddleware(inner)
+
+    async def run():
+        async def receive():
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def send(message):
+            return None
+
+        scope = {
+            "type": "http",
+            "method": "POST",
+            "path": "/api/v1/integrations/webhooks/ayor/12345678-1234-1234-1234-123456789012/super-secret-token",
+            "headers": [],
+            "state": {},
+        }
+        await middleware(scope, receive, send)
+
+    with caplog.at_level(logging.INFO, logger="ordium.access"):
+        asyncio.run(run())
+
+    assert "super-secret-token" not in caplog.text
+    assert "path=/api/v1/integrations/webhooks/ayor/12345678-1234-1234-1234-123456789012/{token}" in caplog.text
+

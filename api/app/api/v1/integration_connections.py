@@ -274,7 +274,7 @@ def create_connection(
     created = _response(item, public_base_url(request)).model_dump(mode="json")
     if item.platform in URL_TOKEN_PLATFORMS:
         # The token is the credential; like a generated secret it is shown only once.
-        created["webhook_url"] = f"{created['webhook_url']}?token={secret}"
+        created["webhook_url"] = f"{created['webhook_url']}/{secret}"
     return {
         **created,
         # Never echo a secret the merchant supplied; only return one ORDIUM generated for them.
@@ -282,7 +282,7 @@ def create_connection(
         "webhook_secret_note": (
             "ORDIUM verifies deliveries with the signing secret issued by the store platform."
             if provider_secret or data.platform == "shopify"
-            else "Copy the webhook_url now: it carries the secret token and is never returned again."
+            else "Copy the webhook_url now: its final path segment is the secret token and is never returned again."
             if item.platform in URL_TOKEN_PLATFORMS
             else "Copy the webhook_secret now. It is never returned again."
         ),
@@ -346,6 +346,61 @@ def set_connection_active(
     return _response(item, public_base_url(request))
 
 
+@router.post("/connections/{integration_id}/rotate-webhook-token")
+def rotate_webhook_token(
+    integration_id: UUID,
+    request: Request,
+    db: Session = Depends(get_database),
+    current: ApiKey = Depends(require_api_scope("keys:manage")),
+):
+    """Rotate an Ayor URL token and reveal the replacement URL exactly once."""
+    item = db.query(StoreIntegration).filter(
+        StoreIntegration.id == integration_id,
+        StoreIntegration.merchant_id == current.merchant_id,
+        *(
+            [StoreIntegration.store_id == current.store_id]
+            if current.store_id is not None
+            else []
+        ),
+    ).first()
+    if item is None:
+        raise HTTPException(404, "Integration not found")
+    if item.platform not in URL_TOKEN_PLATFORMS:
+        raise HTTPException(422, "This integration does not use a URL token")
+
+    token = secrets.token_urlsafe(32)
+    item.webhook_secret_encrypted = encrypt_webhook_secret(token)
+    AuditService(db).record(
+        action="store_integration.webhook_token_rotated",
+        resource_type="store_integration",
+        resource_id=item.id,
+        merchant_id=current.merchant_id,
+        api_key_id=current.id,
+        environment=current.environment,
+        request_id=getattr(request.state, "request_id", None),
+    )
+    notify(
+        db,
+        merchant_id=current.merchant_id,
+        environment=current.environment,
+        store_id=item.store_id,
+        kind="integration.secret_updated",
+        severity="warning",
+        title="Store webhook token rotated",
+        message=f"The webhook URL for {item.display_name} ({item.platform}) was rotated. Update it in Ayor.",
+        resource_type="store_integration",
+        resource_id=item.id,
+        metadata={"platform": item.platform, "display_name": item.display_name},
+    )
+    db.commit()
+    base_url = _response(item, public_base_url(request)).webhook_url
+    return {
+        "integration_id": str(item.id),
+        "webhook_url": f"{base_url}/{token}",
+        "webhook_secret_note": "Replace the previous webhook URL in Ayor now. The old token is invalid and this URL is shown only once.",
+    }
+
+
 @router.delete("/connections/{integration_id}", status_code=204)
 def delete_connection(
     integration_id: UUID,
@@ -390,6 +445,26 @@ async def receive_store_webhook(
     request: Request,
     db: Session = Depends(get_database),
 ):
+    return await _receive_store_webhook(platform, integration_id, request, db, url_token=None)
+
+
+@router.post("/webhooks/ayor/{integration_id}/{url_token}")
+async def receive_ayor_store_webhook(
+    integration_id: UUID,
+    url_token: str,
+    request: Request,
+    db: Session = Depends(get_database),
+):
+    return await _receive_store_webhook("ayor", integration_id, request, db, url_token=url_token)
+
+
+async def _receive_store_webhook(
+    platform: str,
+    integration_id: UUID,
+    request: Request,
+    db: Session,
+    url_token: str | None,
+):
     """Shared receiver; each integration has an isolated signing secret and tenant mapping."""
     if platform not in SUPPORTED_PLATFORMS:
         raise HTTPException(404, "Unsupported integration platform")
@@ -432,7 +507,10 @@ async def receive_store_webhook(
     if not secrets_to_try:
         raise HTTPException(401, "This store connection has no signing secret yet; add it in the ORDIUM dashboard")
     if platform in URL_TOKEN_PLATFORMS and not signature:
-        if not _url_token_matches(request.query_params.get("token"), secrets_to_try):
+        # Prefer the path token used by current Ayor subscriptions. Keep query-token
+        # support temporarily so existing subscriptions continue delivering during migration.
+        supplied_token = url_token if url_token is not None else request.query_params.get("token")
+        if not _url_token_matches(supplied_token, secrets_to_try):
             raise HTTPException(401, "Invalid store webhook token")
     elif not any(_verify_signature(raw_body, signature, candidate) for candidate in secrets_to_try):
         raise HTTPException(401, "Invalid store webhook signature")
