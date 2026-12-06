@@ -82,6 +82,8 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ storeId, pre
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<IntegrationConnection | null>(null);
+  const [rotateTarget, setRotateTarget] = useState<IntegrationConnection | null>(null);
+  const [rotatedConnectionId, setRotatedConnectionId] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [secretTarget, setSecretTarget] = useState<IntegrationConnection | null>(null);
   const [secretValue, setSecretValue] = useState('');
@@ -229,6 +231,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ storeId, pre
       });
       setConnections(previous => [created, ...previous.filter(item => item.id !== created.id)]);
       setCreatedConnection(created);
+      setRotatedConnectionId(null);
       setDisplayName('');
       setExternalStoreId('');
     } catch (error) {
@@ -246,6 +249,26 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ storeId, pre
       setConnections(previous => previous.map(connection => connection.id === item.id ? updated : connection));
     } catch (error) {
       setErrorMessage((error as Error)?.message || t('dashboard.integrations.update_error', 'Unable to update the connection status.'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleRotateAyorToken = async () => {
+    if (!rotateTarget || busyId) return;
+    setBusyId(rotateTarget.id);
+    setErrorMessage(null);
+    try {
+      const rotated = await ordiumClient.rotateAyorWebhookToken(rotateTarget.id);
+      setCreatedConnection({
+        ...rotateTarget,
+        webhook_url: rotated.webhook_url,
+        webhook_secret_note: rotated.webhook_secret_note,
+      });
+      setRotatedConnectionId(rotateTarget.id);
+      setRotateTarget(null);
+    } catch (error) {
+      setErrorMessage((error as Error)?.message || t('dashboard.integrations.rotate_error', 'Unable to rotate the Ayor webhook URL.'));
     } finally {
       setBusyId(null);
     }
@@ -407,7 +430,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ storeId, pre
                         <div className="mt-4">
                           <span className="mb-1.5 block text-xs font-medium text-[#8492A6]">{t('dashboard.integrations.receiver_url', 'Order receiving URL')}</span>
                           <div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[var(--ordium-canvas)] p-2" dir="ltr">
-                            <code className="min-w-0 flex-1 break-all text-xs text-[var(--ordium-signal)]">{urlHoldsKey ? `${item.webhook_url}?token=••••••••` : item.webhook_url}</code>
+                            <code className="min-w-0 flex-1 break-all text-xs text-[var(--ordium-signal)]">{urlHoldsKey ? `${item.webhook_url}/••••••••` : item.webhook_url}</code>
                             {!urlHoldsKey && (
                               <Button type="button" variant="ghost" size="sm" className="shrink-0 px-2" onClick={() => void copyText(item.webhook_url, `url-${item.id}`)} aria-label={t('dashboard.integrations.copy_url', 'Copy URL')}>
                                 {copied === `url-${item.id}` ? <CheckCircle2 aria-hidden="true" className="h-4 w-4 text-[var(--ordium-success)]" /> : <Copy aria-hidden="true" className="h-4 w-4" />}
@@ -416,7 +439,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ storeId, pre
                           </div>
                           {urlHoldsKey && (
                             <p className="mt-1.5 text-xs leading-relaxed text-[#8492A6]">
-                              {t('dashboard.integrations.url_key_hidden', 'The full URL contains a secret key and was shown only when the connection was created. If you lost it, delete this connection and create a new one.')}
+                              {t('dashboard.integrations.url_key_hidden', 'The URL contains a secret token and is hidden here. Use Regenerate webhook URL if the Ayor URL was lost or exposed, then replace it in Ayor.')}
                             </p>
                           )}
                         </div>
@@ -433,6 +456,13 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ storeId, pre
                           </Button>
                         )}
                         <OverflowMenu label={t('common.more_actions', 'المزيد')} items={[
+                          ...(item.platform === 'ayor' ? [{
+                            key: 'rotate-token',
+                            label: t('dashboard.integrations.rotate_webhook_url', 'Regenerate webhook URL'),
+                            icon: <KeyRound />,
+                            disabled: busyId === item.id,
+                            onSelect: () => setRotateTarget(item),
+                          }] : []),
                           { key: 'toggle', label: item.is_active ? t('dashboard.integrations.pause', 'Pause') : t('dashboard.integrations.resume', 'Resume'), icon: item.is_active ? <PauseCircle /> : <PlayCircle />, disabled: busyId === item.id, onSelect: () => void handleToggle(item) },
                           { key: 'delete', label: t('dashboard.integrations.delete', 'Delete'), icon: <Trash2 />, danger: true, disabled: busyId === item.id, onSelect: () => setDeleteTarget(item) },
                         ]} />
@@ -566,9 +596,13 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ storeId, pre
       <Modal
         isOpen={Boolean(createdConnection)}
         onClose={() => setCreatedConnection(null)}
-        title={t('dashboard.integrations.created_title', 'Store connection created')}
+        title={rotatedConnectionId && createdConnection?.id === rotatedConnectionId
+          ? t('dashboard.integrations.rotated_title', 'New Ayor webhook URL generated')
+          : t('dashboard.integrations.created_title', 'Store connection created')}
         description={createdConnection && URL_TOKEN_PLATFORMS.includes(createdConnection.platform)
-          ? t('dashboard.integrations.created_desc_url_key', 'Copy the receiving URL now and add it in your store platform. It contains the secret key and is not shown again after you close this window.')
+          ? rotatedConnectionId && createdConnection.id === rotatedConnectionId
+            ? t('dashboard.integrations.rotated_desc', 'The previous URL is now invalid. Copy this new URL and replace the old one in Ayor immediately.')
+            : t('dashboard.integrations.created_desc_url_key', 'Copy the receiving URL now and add it in your store platform. It contains the secret key and is not shown again after you close this window.')
           : createdConnection?.webhook_secret
           ? t('dashboard.integrations.created_desc', 'Copy the receiving URL and the secret now. The secret is not shown again after you close this window.')
           : t('dashboard.integrations.created_desc_provider', 'Copy the receiving URL into your store platform. Then add the signing secret the platform gives you.')}
@@ -656,6 +690,18 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ storeId, pre
             <Button type="submit" isLoading={savingSecret} disabled={!secretValue.trim()}>{t('dashboard.integrations.save_secret', 'Save secret')}</Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(rotateTarget)}
+        onClose={() => setRotateTarget(null)}
+        title={t('dashboard.integrations.rotate_confirm_title', 'Regenerate Ayor webhook URL?')}
+        description={t('dashboard.integrations.rotate_confirm_desc', 'The current URL will stop working immediately. After regeneration, copy the new URL and replace the existing webhook URL in Ayor.')}
+      >
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={() => setRotateTarget(null)}>{t('common.cancel', 'Cancel')}</Button>
+          <Button variant="primary" isLoading={Boolean(rotateTarget && busyId === rotateTarget.id)} disabled={!rotateTarget || busyId === rotateTarget.id} onClick={() => void handleRotateAyorToken()}>{t('dashboard.integrations.rotate_confirm_action', 'Regenerate URL')}</Button>
+        </div>
       </Modal>
 
       <Modal
