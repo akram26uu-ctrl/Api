@@ -21,6 +21,12 @@ export interface IntegrationConnection {
   signing_secret_configured?: boolean;
 }
 
+export interface RotatedIntegrationWebhookToken {
+  integration_id: string;
+  webhook_url: string;
+  webhook_secret_note: string;
+}
+
 export type IntegrationPlatform = 'shopify' | 'youcan' | 'woocommerce' | 'ayor' | 'custom';
 
 export interface CreatedIntegrationConnection extends IntegrationConnection {
