@@ -166,8 +166,9 @@ def test_ayor_connection_receives_pubsub_order_end_to_end(monkeypatch):
     assert created.status_code == 201, created.text
     connection = created.json()
     assert connection["external_store_id"] == shop
-    assert "?token=" in connection["webhook_url"]
-    base_url, token = connection["webhook_url"].split("?token=")
+    base_url, token = connection["webhook_url"].rsplit("/", 1)
+    assert token
+    assert "?token=" not in connection["webhook_url"]
 
     # Listing never reveals the token.
     listed = client.get("/api/v1/integrations/connections", headers={"Authorization": f"Bearer {raw_key}"}).json()
@@ -184,7 +185,11 @@ def test_ayor_connection_receives_pubsub_order_end_to_end(monkeypatch):
     body = _envelope({"event_id": "e1", "event_type": "order.created", "data": order})
 
     assert client.post(base_url, json=body).status_code == 401
+    assert client.post(f"{base_url}/wrong-token", json=body).status_code == 401
     assert client.post(f"{base_url}?token=wrong-token", json=body).status_code == 401
+    # Legacy query-token URLs remain valid during the migration window.
+    legacy = client.post(f"{base_url}?token={token}", json=body)
+    assert legacy.status_code == 200, legacy.text
 
     accepted = client.post(connection["webhook_url"], json=body)
     assert accepted.status_code == 200, accepted.text
@@ -205,6 +210,17 @@ def test_ayor_connection_receives_pubsub_order_end_to_end(monkeypatch):
     mismatch = client.post(connection["webhook_url"], json=_envelope({"event_type": "order.created", "data": other}))
     assert mismatch.status_code == 200
     assert not captured
+
+    # Rotating the token returns a new path URL once and invalidates the previous token.
+    rotated = client.post(
+        f"/api/v1/integrations/connections/{connection['id']}/rotate-webhook-token",
+        headers={"Authorization": f"Bearer {raw_key}"},
+    )
+    assert rotated.status_code == 200, rotated.text
+    new_base, new_token = rotated.json()["webhook_url"].rsplit("/", 1)
+    assert new_token and new_token != token
+    assert client.post(connection["webhook_url"], json=body).status_code == 401
+    assert client.post(rotated.json()["webhook_url"], json=body).status_code == 200
 
 
 def test_store_order_records_its_source_and_always_notifies():
