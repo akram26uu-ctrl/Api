@@ -438,14 +438,32 @@ def delete_connection(
     return Response(status_code=204)
 
 
-@router.post("/webhooks/{platform}/{integration_id}/{url_token}")
 @router.post("/webhooks/{platform}/{integration_id}")
 async def receive_store_webhook(
     platform: str,
     integration_id: UUID,
     request: Request,
     db: Session = Depends(get_database),
-    url_token: str | None = None,
+):
+    return await _receive_store_webhook(platform, integration_id, request, db, url_token=None)
+
+
+@router.post("/webhooks/ayor/{integration_id}/{url_token}")
+async def receive_ayor_store_webhook(
+    integration_id: UUID,
+    url_token: str,
+    request: Request,
+    db: Session = Depends(get_database),
+):
+    return await _receive_store_webhook("ayor", integration_id, request, db, url_token=url_token)
+
+
+async def _receive_store_webhook(
+    platform: str,
+    integration_id: UUID,
+    request: Request,
+    db: Session,
+    url_token: str | None,
 ):
     """Shared receiver; each integration has an isolated signing secret and tenant mapping."""
     if platform not in SUPPORTED_PLATFORMS:
