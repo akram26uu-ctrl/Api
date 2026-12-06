@@ -49,10 +49,10 @@ export const FraudNetwork3D: React.FC<FraudNetwork3DProps> = ({
 
     // Color definitions
     const COLORS = {
-      Order: 0x6C5CE7,     // Electric Indigo
+      Order: 0x3B82F6,     // Blue
       Customer: 0x22D3EE,  // Signal Cyan
       Phone: 0x38BDF8,     // Sky
-      Device: 0xA855F7,    // Purple
+      Device: 0xE2E8F0,    // Slate white
       Address: 0x10B981,   // Emerald
       IP: 0x94A3B8,        // Slate
       Suspicious: 0xEF4444 // Risk Red
@@ -117,7 +117,7 @@ export const FraudNetwork3D: React.FC<FraudNetwork3DProps> = ({
       const points = [src.position, tgt.position];
       const lineGeo = new THREE.BufferGeometry().setFromPoints(points);
       const lineMat = new THREE.LineBasicMaterial({
-        color: isSuspiciousEdge ? 0xEF4444 : 0x6C5CE7,
+        color: isSuspiciousEdge ? 0xEF4444 : 0x3B82F6,
         transparent: true,
         opacity: isSuspiciousEdge ? 0.7 : 0.25,
         linewidth: isSuspiciousEdge ? 2 : 1
@@ -235,8 +235,8 @@ export const FraudNetwork3D: React.FC<FraudNetwork3DProps> = ({
       {/* Legend */}
       <div className="absolute bottom-3 right-3 z-10 pointer-events-none flex flex-wrap gap-2 text-[10px] font-mono bg-[#080B12]/80 backdrop-blur-sm border border-white/5 px-2.5 py-1.5 rounded-md">
         <span className="flex items-center gap-1 text-[#22D3EE]"><span className="w-1.5 h-1.5 rounded-full bg-[#22D3EE]"></span>Customer</span>
-        <span className="flex items-center gap-1 text-[#6C5CE7]"><span className="w-1.5 h-1.5 rounded-full bg-[#6C5CE7]"></span>Order</span>
-        <span className="flex items-center gap-1 text-[#A855F7]"><span className="w-1.5 h-1.5 rounded-full bg-[#A855F7]"></span>Device</span>
+        <span className="flex items-center gap-1 text-[#3b82f6]"><span className="w-1.5 h-1.5 rounded-full bg-[#3b82f6]"></span>Order</span>
+        <span className="flex items-center gap-1 text-[#e2e8f0]"><span className="w-1.5 h-1.5 rounded-full bg-[#e2e8f0]"></span>Device</span>
         <span className="flex items-center gap-1 text-[#EF4444]"><span className="w-1.5 h-1.5 rounded-full bg-[#EF4444]"></span>Fraud Cluster</span>
       </div>
     </div>

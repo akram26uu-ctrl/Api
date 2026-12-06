@@ -5,7 +5,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_database, require_api_scope
+from app.api.dependencies import get_database, require_api_scope, require_shipping_plan
 from app.api.store_scope import requested_store_id
 from app.models.api_key import ApiKey
 from app.models.carrier_account import CarrierAccount
@@ -19,9 +19,9 @@ from app.schemas.shipping import ShipmentCreate
 from app.services.audit_service import AuditService
 from app.services.carrier_account_service import CarrierAccountService
 from app.services.dispatch_service import DispatchService
-from app.services.shipping_service import CLOSED_ORDER_STATUSES, ShipmentActionRefused, ShippingService
+from app.services.shipping_service import STOCK_HOLDS, CLOSED_ORDER_STATUSES, ShipmentActionRefused, ShippingService
 
-router = APIRouter(prefix="/shipping", tags=["Shipping"])
+router = APIRouter(prefix="/shipping", tags=["Shipping"], dependencies=[Depends(require_shipping_plan)])
 
 DEFAULT_PICKUP_TIME = "14:00"
 STATUS_GROUPS = {
@@ -75,12 +75,22 @@ def wilaya_of(order: Order | None) -> str | None:
     return order.address_identifier.wilaya if order is not None and order.address_identifier is not None else None
 
 
-def shipment_dict(shipment: Shipment, order: Order | None = None, carrier_code: str | None = None) -> dict:
+def shipment_dict(shipment: Shipment, order: Order | None = None, carrier_code: str | None = None,
+                  carrier_name: str | None = None) -> dict:
+    carrier = (shipment.meta or {}).get("carrier") or {}
     return {
         "id": str(shipment.id), "order_id": str(shipment.order_id), "store_id": str(shipment.store_id) if shipment.store_id else None,
         "environment": shipment.environment,
         "carrier_account_id": str(shipment.carrier_account_id) if shipment.carrier_account_id else None,
-        "carrier_code": carrier_code,
+        "carrier_code": carrier_code, "carrier_name": carrier_name,
+        # What the courier itself reports (fees, cash-on-delivery money stage, places, remarks).
+        "carrier_status": carrier.get("raw_status"), "payment_stage": carrier.get("payment_stage"),
+        "delivery_fee": carrier.get("delivery_fee"), "return_fee": carrier.get("return_fee"),
+        "carrier_timeline": carrier.get("timeline") or [], "carrier_remarks": carrier.get("remarks") or [],
+        "carrier_details_at": carrier.get("details_at"), "last_polled_at": shipment.last_polled_at,
+        "other_fees": carrier.get("other_fees"), "driver_name": carrier.get("driver_name"),
+        "driver_phone": carrier.get("driver_phone"), "carrier_station": carrier.get("station"),
+        "carrier_reasons": carrier.get("reasons") or [],
         "warehouse_id": str(shipment.warehouse_id) if shipment.warehouse_id else None,
         "fulfillment": shipment.fulfillment, "status": shipment.status, "hold_reason": shipment.hold_reason,
         "tracking_number": shipment.tracking_number, "label_url": shipment.label_url,
@@ -155,15 +165,40 @@ def list_shipments(
         query = query.filter(Shipment.status.in_(statuses))
     total = query.count()
     rows = query.order_by(Shipment.created_at.desc(), Shipment.id.desc()).offset((page - 1) * limit).limit(limit).all()
-    carriers = {a.id: a.carrier_code for a in db.query(CarrierAccount).filter(
+    carriers = {a.id: (a.carrier_code, a.display_name) for a in db.query(CarrierAccount).filter(
         CarrierAccount.id.in_({s.carrier_account_id for s in rows if s.carrier_account_id}))} if rows else {}
     orders = {o.id: o for o in db.query(Order).filter(Order.id.in_({s.order_id for s in rows}))} if rows else {}
     return {
-        "data": [shipment_dict(s, orders.get(s.order_id), carriers.get(s.carrier_account_id)) for s in rows],
+        "data": [shipment_dict(s, orders.get(s.order_id), *carriers.get(s.carrier_account_id, (None, None))) for s in rows],
         "counts": counts,
         "pagination": {"total": total, "page": page, "limit": limit,
                        "total_pages": (total + limit - 1) // limit if total else 1},
     }
+
+
+@router.post("/shipments/{shipment_id}/refresh")
+def refresh_shipment(shipment_id: str, store_id: str | None = Query(default=None), db: Session = Depends(get_database),
+                     api_key: ApiKey = Depends(require_api_scope("shipping:write"))):
+    """Asks the courier now for this parcel's status, fees, places and remarks (once a minute at most)."""
+    from datetime import datetime, timezone
+    from app.services.carriers.base import CarrierError
+    from app.services.tracking_service import REFRESH_COOLDOWN, TrackingService, set_carrier_meta
+    shipment = get_shipment(db, api_key, shipment_id, store_id, lock=True)
+    if not shipment.tracking_number or shipment.carrier_account_id is None:
+        raise HTTPException(409, "not_at_carrier")
+    asked = ((shipment.meta or {}).get("carrier") or {}).get("refreshed_at")
+    now = datetime.now(timezone.utc)
+    if asked and now - datetime.fromisoformat(asked) < REFRESH_COOLDOWN:
+        db.rollback()
+        return shipment_detail(shipment_id, store_id, db, api_key)
+    try:
+        TrackingService(db).refresh_now(shipment)
+    except CarrierError as exc:
+        db.rollback()
+        raise HTTPException(502, f"carrier_unreachable: {str(exc)[:200]}") from exc
+    set_carrier_meta(shipment, refreshed_at=now.isoformat())
+    db.commit()
+    return shipment_detail(shipment_id, store_id, db, api_key)
 
 
 @router.get("/shipments/{shipment_id}")
@@ -174,7 +209,8 @@ def shipment_detail(shipment_id: str, store_id: str | None = Query(default=None)
     account = db.get(CarrierAccount, shipment.carrier_account_id) if shipment.carrier_account_id else None
     events = db.query(ShipmentEvent).filter(ShipmentEvent.shipment_id == shipment.id).order_by(
         ShipmentEvent.occurred_at.desc(), ShipmentEvent.id.desc()).all()
-    data = shipment_dict(shipment, order, account.carrier_code if account else None)
+    data = shipment_dict(shipment, order, account.carrier_code if account else None,
+                         account.display_name if account else None)
     data["events"] = [
         {"id": str(e.id), "status": e.status, "raw_status": e.raw_status, "location": e.location,
          "occurred_at": e.occurred_at, "source": e.source} for e in events]
@@ -194,7 +230,8 @@ def _respond(db: Session, shipment: Shipment, outcome: str) -> dict:
     db.refresh(shipment)
     order = db.get(Order, shipment.order_id)
     account = db.get(CarrierAccount, shipment.carrier_account_id) if shipment.carrier_account_id else None
-    return {"shipment": shipment_dict(shipment, order, account.carrier_code if account else None), "outcome": outcome}
+    return {"shipment": shipment_dict(shipment, order, account.carrier_code if account else None,
+                                      account.display_name if account else None), "outcome": outcome}
 
 
 def order_approved(db: Session, order_id: UUID) -> dict | None:
@@ -226,17 +263,33 @@ def _dispatch_now(db: Session, api_key: ApiKey, shipment: Shipment, action: str)
     return _respond(db, shipment, outcome)
 
 
+def _find_order(db: Session, api_key: ApiKey, store_id, reference: str) -> Order:
+    """Accepts the internal order id or the order number merchants see (external_order_id, '#' optional)."""
+    reference = reference.strip()
+    query = db.query(Order).filter(Order.merchant_id == api_key.merchant_id, Order.environment == api_key.environment)
+    if store_id is not None:
+        query = query.filter(Order.store_id == store_id)
+    try:
+        order = query.filter(Order.id == UUID(reference)).first()
+        if order is not None:
+            return order
+    except ValueError:
+        pass
+    bare = reference.lstrip("#")
+    matches = query.filter(Order.external_order_id == reference).limit(2).all() or \
+        query.filter(Order.external_order_id.in_({bare, "#" + bare})).limit(2).all()
+    if len(matches) > 1:
+        raise HTTPException(409, "store_id_required")  # same number in several stores
+    if not matches:
+        raise HTTPException(404, "Order not found")
+    return matches[0]
+
+
 @router.post("/shipments")
 def create_shipment(data: ShipmentCreate, store_id: str | None = Query(default=None), db: Session = Depends(get_database),
                     api_key: ApiKey = Depends(require_api_scope("shipping:write"))):
     selected = requested_store_id(db, api_key, store_id)
-    query = db.query(Order).filter(
-        Order.id == data.order_id, Order.merchant_id == api_key.merchant_id, Order.environment == api_key.environment)
-    if selected is not None:
-        query = query.filter(Order.store_id == selected)
-    order = query.first()
-    if order is None:
-        raise HTTPException(404, "Order not found")
+    order = _find_order(db, api_key, selected, data.order_id)
     if order.status in CLOSED_ORDER_STATUSES:
         raise HTTPException(409, "order_closed")
     service = ShippingService(db)
@@ -259,6 +312,12 @@ def create_shipment(data: ShipmentCreate, store_id: str | None = Query(default=N
         if needs_decision:
             db.commit()  # the held shipment appears on the pending page
             raise HTTPException(409, "order_needs_decision")
+    if shipment.hold_reason in STOCK_HOLDS:
+        # The merchant asked to send it: the products or stock may have been fixed since the hold.
+        shipment = service.lock(shipment)
+        if shipment.status == "pending_dispatch" and shipment.hold_reason in STOCK_HOLDS:
+            service.allocate_and_reserve(shipment)
+            db.flush()  # _dispatch_now reloads the row (populate_existing): persist the release first
     if shipment.hold_reason is not None:
         detail = _hold_detail(shipment)
         db.commit()  # keep a freshly created held shipment visible on the pending page

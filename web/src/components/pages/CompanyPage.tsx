@@ -26,7 +26,7 @@ export const CompanyPage: React.FC = () => {
 
         <section className="ordium-card p-6 sm:p-10 mb-8" aria-labelledby="company-principles">
           <div className="flex items-center gap-3 mb-6">
-            <span aria-hidden="true" className="w-10 h-10 rounded-xl bg-[#6C5CE7]/15 border border-[#6C5CE7]/35 flex items-center justify-center text-[#52D9E8]"><Cpu className="w-5 h-5" /></span>
+            <span aria-hidden="true" className="w-10 h-10 rounded-xl bg-[#22d3ee]/15 border border-[#22d3ee]/35 flex items-center justify-center text-[#52D9E8]"><Cpu className="w-5 h-5" /></span>
             <h2 id="company-principles" className="text-xl sm:text-2xl font-bold text-white">{t('pages.company.principles_title', 'Engineering principles')}</h2>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-6 border-t border-white/[0.06]">

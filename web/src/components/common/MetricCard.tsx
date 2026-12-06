@@ -6,12 +6,14 @@ import React from 'react';
 import { ArrowUpRight, ArrowDownRight, Minus } from 'lucide-react';
 
 interface MetricCardProps {
-  title: string;
+  title: React.ReactNode;
   value: string | number;
   change?: {
     value: string;
     trend: 'up' | 'down' | 'neutral';
     label?: string;
+    /** Colour by meaning when "up" is bad (e.g. return rate). Defaults to the trend. */
+    tone?: 'good' | 'bad' | 'neutral';
   };
   subtitle?: string;
   icon?: React.ReactNode;
@@ -37,7 +39,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
 
   return (
     <div
-      className={`bg-gradient-to-br from-[var(--ordium-surface-raised)] to-[var(--ordium-surface)] border rounded-2xl p-3.5 sm:p-5 transition-colors duration-200 shadow-sm hover:shadow-lg hover:shadow-black/10 ${borderVariants[variant]} ${className}`}
+      className={`ordium-metric bg-gradient-to-br from-[var(--ordium-surface-raised)] to-[var(--ordium-surface)] border rounded-2xl p-3.5 sm:p-5 transition-colors duration-200 shadow-sm hover:shadow-lg hover:shadow-black/10 ${borderVariants[variant]} ${className}`}
     >
       <div className="flex items-center justify-between gap-2 mb-2">
         <span className="text-xs sm:text-[13px] font-medium text-[var(--ordium-muted)] tracking-normal">{title}</span>
@@ -45,20 +47,20 @@ export const MetricCard: React.FC<MetricCardProps> = ({
       </div>
 
       <div className="flex items-baseline gap-3 mb-1">
-        <div className="text-xl sm:text-2xl lg:text-[1.75rem] font-semibold text-white tracking-tight font-mono tabular-nums break-words">{value}</div>
+        <div className="text-xl sm:text-2xl lg:text-[1.75rem] font-semibold text-white tracking-tight tabular-nums break-words ordium-metric-value">{value}</div>
         {change && (
           <div
             className={`inline-flex items-center text-xs font-mono font-medium ${
-              change.trend === 'up'
+              (change.tone ? change.tone === 'good' : change.trend === 'up')
                 ? 'text-[var(--ordium-success)]'
-                : change.trend === 'down'
+                : (change.tone ? change.tone === 'bad' : change.trend === 'down')
                 ? 'text-[var(--ordium-danger)]'
                 : 'text-[var(--ordium-muted)]'
             }`}
           >
-            {change.trend === 'up' && <ArrowUpRight className="w-3.5 h-3.5 mr-0.5" />}
-            {change.trend === 'down' && <ArrowDownRight className="w-3.5 h-3.5 mr-0.5" />}
-            {change.trend === 'neutral' && <Minus className="w-3.5 h-3.5 mr-0.5" />}
+            {change.trend === 'up' && <ArrowUpRight className="w-3.5 h-3.5 me-0.5" />}
+            {change.trend === 'down' && <ArrowDownRight className="w-3.5 h-3.5 me-0.5" />}
+            {change.trend === 'neutral' && <Minus className="w-3.5 h-3.5 me-0.5" />}
             <span>{change.value}</span>
           </div>
         )}

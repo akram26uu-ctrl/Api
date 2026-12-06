@@ -1,5 +1,6 @@
 """Public Meta WhatsApp webhook. No API key: authenticated by the
 X-Hub-Signature-256 HMAC of the raw body with the Meta App Secret."""
+from starlette.concurrency import run_in_threadpool
 import hmac
 import json
 import logging
@@ -43,13 +44,18 @@ async def receive_webhook(request: Request, db: Session = Depends(get_database))
         payload = json.loads(raw or b"{}")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="Invalid JSON") from exc
-    try:
+    def _process():
         followups = whatsapp_service.handle_webhook(db, payload)
         db.commit()
+        return followups
+
+    try:
+        # Sync DB and HTTP work off the event loop so a burst of webhooks cannot stall the API.
+        followups = await run_in_threadpool(_process)
     except Exception:
-        db.rollback()
+        await run_in_threadpool(db.rollback)
         logger.exception("WhatsApp webhook processing failed")
         # 500 makes Meta retry; inbound wamids are de-duplicated on retry.
         raise HTTPException(status_code=500, detail="Processing failed")
-    whatsapp_service.send_followups(followups)
+    await run_in_threadpool(whatsapp_service.send_followups, followups)
     return {"received": True}

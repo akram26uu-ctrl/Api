@@ -1,7 +1,10 @@
-"""Maps carrier codes to adapter classes, gated by environment."""
+"""Maps carrier codes to adapters, gated by environment."""
 from __future__ import annotations
 
+from app.core.config import settings
+from app.services.carriers import ecotrack_companies
 from app.services.carriers.base import CarrierAdapter
+from app.services.carriers.ecotrack import EcotrackCarrier
 from app.services.carriers.sandbox import SandboxCarrier
 
 
@@ -12,22 +15,30 @@ class CarrierNotAvailable(Exception):
         self.environment = environment
 
 
-# code -> (adapter class, display name, environments it may run in)
-_CARRIERS: dict[str, tuple[type, str, frozenset[str]]] = {
-    "sandbox": (SandboxCarrier, "Sandbox", frozenset({"test"})),
-}
+# Real couriers run in live only, so test-environment orders never create real parcels.
+ECOTRACK_ENVIRONMENT = "live"
 
 
 def get_adapter(code: str, credentials: dict, environment: str) -> CarrierAdapter:
-    entry = _CARRIERS.get(code)
-    if entry is None or environment not in entry[2]:
-        raise CarrierNotAvailable(code, environment)
-    return entry[0](credentials)
+    if code == "sandbox" and environment == "test":
+        return SandboxCarrier(credentials)
+    company = ecotrack_companies.COMPANIES.get(code)
+    if company is not None and company.enabled and environment == ECOTRACK_ENVIRONMENT:
+        return EcotrackCarrier(credentials, base_url=company.base_url, code=company.code, name=company.name)
+    raise CarrierNotAvailable(code, environment)
 
 
 def available_carriers(environment: str) -> list[dict]:
+    """Couriers a merchant can link. ``platform`` tells the dashboard which form to show:
+    ``ecotrack`` couriers ask for the merchant's API token only."""
+    if environment == "test":
+        return [{"code": "sandbox", "display_name": "Sandbox", "capabilities": SandboxCarrier.capabilities,
+                 "platform": None}]
+    if environment != ECOTRACK_ENVIRONMENT:
+        return []
     return [
-        {"code": code, "display_name": name, "capabilities": cls.capabilities}
-        for code, (cls, name, envs) in _CARRIERS.items()
-        if environment in envs
+        {"code": company.code, "display_name": company.name, "capabilities": EcotrackCarrier.capabilities,
+         "platform": "ecotrack"}
+        for company in ecotrack_companies.COMPANIES.values()
+        if company.enabled and (company.listed or settings.show_unlisted_carriers)
     ]

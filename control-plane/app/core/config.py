@@ -37,6 +37,17 @@ class Settings(BaseSettings):
     smtp_password: str | None = Field(default=None, alias="SMTP_PASSWORD")
     email_from: str | None = Field(default=None, alias="EMAIL_FROM")
     public_base_url: str = Field(default="http://localhost:3000", alias="PUBLIC_BASE_URL")
+    # Sign in with Google (OIDC authorization code + PKCE). Disabled unless both are set.
+    google_client_id: str = Field(default="", alias="GOOGLE_CLIENT_ID")
+    google_client_secret: str = Field(default="", alias="GOOGLE_CLIENT_SECRET")
+
+    @property
+    def google_enabled(self) -> bool:
+        return bool(self.google_client_id.strip() and self.google_client_secret.strip())
+
+    @property
+    def google_redirect_uri(self) -> str:
+        return self.public_base_url.rstrip("/") + "/auth/google/callback"
 
     @model_validator(mode="after")
     def validate_production(self):

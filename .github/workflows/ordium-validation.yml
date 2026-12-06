@@ -67,6 +67,10 @@ jobs:
         run: npm install
       - name: Typecheck
         run: npm run lint
+      - name: Unit tests (dashboard pure logic)
+        run: npm test
+      - name: Unit tests under two timezones
+        run: npm run test:tz
       - name: Test same-origin proxy path validation
         run: node --test proxy-utils.test.mjs
       - name: Check web server syntax
@@ -92,6 +96,56 @@ jobs:
         run: docker buildx build --platform linux/amd64,linux/arm64 --output=type=oci,dest=/tmp/ordium-control-plane.tar -f control-plane/Dockerfile control-plane
       - name: Build Web image for AMD64 and ARM64
         run: docker buildx build --platform linux/amd64,linux/arm64 --output=type=oci,dest=/tmp/ordium-web.tar -f web/Dockerfile web
+
+  migration-chains:
+    name: Migration chains on an empty temporary Postgres
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      ENVIRONMENT: test
+      ORDIUM_INTERNAL_SHARED_SECRET: ci-internal-shared-secret-that-is-long-enough-123
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Create temporary databases
+        run: |
+          PGPASSWORD=ci-only psql -h localhost -U postgres -c "CREATE DATABASE ci_api"
+          PGPASSWORD=ci-only psql -h localhost -U postgres -c "CREATE DATABASE ci_control_plane"
+      - name: API chain (single head, upgrade from empty, downgrade/upgrade newest revision)
+        working-directory: api
+        env:
+          DATABASE_URL: postgresql+psycopg://postgres:ci-only@localhost:5432/ci_api
+          SECRET_KEY: ci-only-secret-key-that-is-long-enough-123
+        run: |
+          python -m pip install -e .
+          test "$(alembic heads | wc -l)" -eq 1
+          alembic upgrade head
+          alembic downgrade -1
+          alembic upgrade head
+      - name: Control Plane chain (single head, upgrade from empty, downgrade/upgrade newest revision)
+        working-directory: control-plane
+        env:
+          WEB_DATABASE_URL: postgresql+psycopg://postgres:ci-only@localhost:5432/ci_control_plane
+          ORDIUM_API_URL: http://localhost:8000
+          SESSION_ENCRYPTION_KEY: ci-only-session-encryption-key-long-enough-123
+        run: |
+          python -m pip install -e .
+          test "$(alembic heads | wc -l)" -eq 1
+          alembic upgrade head
+          alembic downgrade -1
+          alembic upgrade head
 
   autonomous-agent-safety:
     name: Autonomous agent safety tests

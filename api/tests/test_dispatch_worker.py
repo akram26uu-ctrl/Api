@@ -466,13 +466,14 @@ def test_unexpected_error_after_carrier_accept_backs_off(db, monkeypatch):
     from app.services.webhook_service import WebhookService
     merchant, store, acc = _world(db)
     s, _o = _shipment(db, merchant, store)
+    original_enqueue = WebhookService.enqueue
     monkeypatch.setattr(WebhookService, "enqueue", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
     svc, now = _svc(db)
     assert svc.run_batch() == {"dispatched": 0, "retried": 0, "failed": 0, "fell_back": 0}
     db.refresh(s)
     assert s.status == "pending_dispatch" and "boom" in s.last_error
     assert abs((_aware(s.next_attempt_at) - now).total_seconds() - 600) < 2
-    monkeypatch.undo()
+    monkeypatch.setattr(WebhookService, "enqueue", original_enqueue)
     DispatchService(db, clock=lambda: now + timedelta(minutes=11)).run_batch()
     db.refresh(s)
     assert s.status == "accepted"
@@ -555,3 +556,31 @@ def test_run_batch_claims_one_row_at_a_time(db):
     for s in shipments:
         db.refresh(s)
     assert sorted(s.status for s in shipments) == ["accepted", "accepted", "pending_dispatch"]
+
+
+def test_dispatch_payload_uses_customer_address_text(db):
+    merchant, store, _ = _world(db)
+    shipment, order = _shipment(db, merchant, store)
+    order.address_text = "N° 12, Rue Didouche (près de la pharmacie)"
+    db.flush()
+    request = DispatchService(db)._request(shipment, order)
+    assert request.recipient.address == "N° 12, Rue Didouche (près de la pharmacie), c, Alger"
+
+
+def test_dispatch_address_is_sanitised_without_touching_stored_text(db):
+    merchant, store, _ = _world(db)
+    shipment, order = _shipment(db, merchant, store)
+    raw = "Rue 5\n  bloc   B\x00\t porte 3"
+    order.address_text = raw
+    db.flush()
+    request = DispatchService(db)._request(shipment, order)
+    assert request.recipient.address == "Rue 5 bloc B porte 3, c, Alger"
+    assert order.address_text == raw
+
+
+def test_dispatch_payload_falls_back_for_old_orders(db):
+    merchant, store, _ = _world(db)
+    shipment, order = _shipment(db, merchant, store)
+    assert order.address_text is None
+    request = DispatchService(db)._request(shipment, order)
+    assert request.recipient.address == order.address_identifier.normalized_address

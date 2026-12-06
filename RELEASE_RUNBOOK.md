@@ -7,7 +7,7 @@ Do not copy test counts into this file; they go stale. The gate is CI
 - API tests (`cd api && python -m pytest`). The optional PostgreSQL integration test is skipped without `TEST_POSTGRES_DATABASE_URL`.
 - Control Plane tests (`cd control-plane && python -m pytest`).
 - Autonomous agent safety tests (`python -m unittest discover -s ops/ordium-agent -p 'test_*.py'`).
-- Migration chains: both services upgrade from an empty temporary PostgreSQL to a single head, then downgrade/upgrade the newest revision. API heads: one. Control Plane: `0001 -> 0002 -> 0003 -> 0004`. API migrations are PostgreSQL-only (older revisions use ALTER CONSTRAINT, which SQLite does not support).
+- Migration chains: both services upgrade from an empty temporary PostgreSQL to a single head, then downgrade/upgrade the newest revision. API heads: one. Control Plane: `0001 -> 0002 -> 0003 -> 0004 -> 0005`. API migrations are PostgreSQL-only (older revisions use ALTER CONSTRAINT, which SQLite does not support).
 - Frontend: `npm run lint` (tsc), proxy tests and `npm run build`.
 
 Known schema drift (pre-existing, reported by `alembic check`, not auto-fixed because it changes production constraints): API `api_keys.store_id` / `notifications.store_id` foreign keys are `SET NULL` in the database but `CASCADE` in the models, plus several index differences; Control Plane models omit `password_reset_tokens` and declare unique indexes where migrations created unique constraints. Resolve each deliberately with a reviewed migration.
@@ -91,6 +91,8 @@ python -m scripts.dispatch_webhooks
 Use a supervised process or scheduler in production. Do not rely on a developer shell.
 
 On EC2 this is the `webhook-worker` service in `compose.ec2.yaml`. It is part of the default stack (no profile), restarts `unless-stopped`, and has a heartbeat healthcheck. It also runs WhatsApp confirmations, shipment dispatch and tracking sync, store backlog retries and inventory sync, so it must always run, exactly once per database. Start everything with `docker compose --env-file .env.ec2 -f compose.ec2.yaml up -d` and confirm `docker compose ... ps webhook-worker` shows `healthy`.
+
+`WHATSAPP_UNREACHABLE_TEMPLATE` (default empty = disabled) names the Meta-approved template (`ordium_unreachable`, same 4 body parameters and Confirm/Cancel buttons as the confirmation template) sent once per order after the first manual no-answer when the merchant has WhatsApp enabled. Leave it empty until Meta approves the template; the migration `d4a7b2e6c1f8` (adds `whatsapp_messages.kind`) must be applied first.
 
 ## Pending migrations in this release
 

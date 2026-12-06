@@ -97,3 +97,16 @@ class OrdiumProvisioningClient:
             )
         if response.status_code >= 400 and response.status_code != 404:
             raise OrdiumApiError("Unable to revoke dashboard API key")
+
+    def record_admin_action(self, *, action: str, resource_id: str, by: str, reason: str,
+                            ip: str | None = None, details: dict | None = None) -> None:
+        """Write an ordi CLI action into the API's audit log (one log for every operator action)."""
+        with httpx.Client(timeout=10.0, follow_redirects=False) as client:
+            response = client.post(
+                f"{self.base_url}/internal/v1/admin/audit",
+                headers=self.headers,
+                json={"action": action, "resource_type": "user", "resource_id": resource_id, "by": by,
+                      "reason": reason, "ip": ip, "details": details or {}},
+            )
+        if response.status_code >= 400:
+            raise OrdiumApiError("Unable to record admin action")

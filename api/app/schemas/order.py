@@ -31,6 +31,19 @@ def normalize_customer_ip(value: str | None) -> str | None:
     return str(parsed)
 
 
+def validate_dz_phone(value: str) -> str:
+    """Normalize an Algerian phone to its 10-digit local form or raise ValueError.
+    Shared by order creation and order editing."""
+    if any(ch.isalpha() for ch in value):
+        raise ValueError("Phone number must contain only digits")
+    value = normalize_dz_phone(value)
+    if not value.isdigit():
+        raise ValueError("Phone number must contain only digits")
+    if len(value) != 10 or not value.startswith("0") or value.startswith("00"):
+        raise ValueError("Invalid Algerian phone number")
+    return value
+
+
 class OrderItemCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
@@ -128,14 +141,7 @@ class OrderCreate(BaseModel):
     @field_validator("phone")
     @classmethod
     def validate_phone(cls, value: str) -> str:
-        if any(ch.isalpha() for ch in value):
-            raise ValueError("Phone number must contain only digits")
-        value = normalize_dz_phone(value)
-        if not value.isdigit():
-            raise ValueError("Phone number must contain only digits")
-        if len(value) != 10 or not value.startswith("0") or value.startswith("00"):
-            raise ValueError("Invalid Algerian phone number")
-        return value
+        return validate_dz_phone(value)
 
     @field_validator("wilaya")
     @classmethod
@@ -183,12 +189,23 @@ class OrderResponse(BaseModel):
     items: list[OrderItemResponse] = Field(default_factory=list)
 
 
+class CustomerHistory(BaseModel):
+    scope: Literal["phone"] = "phone"
+    previous_orders: int = 0
+    delivered: int = 0
+    returned: int = 0
+    cancelled: int = 0
+    open: int = 0
+
+
 class OrderListResponse(BaseModel):
     order_id: str
     external_order_id: str
     status: str
     environment: str
     store_id: str | None = None
+    # Where the order came from: "api", or the store platform ("ayor", "shopify", ...).
+    source: str = "api"
     data_origin: str
     total_amount: Decimal
     currency: str
@@ -199,8 +216,22 @@ class OrderListResponse(BaseModel):
     user_agent: str | None = None
     created_at: datetime
     outcome_status: str | None = None
+    wilaya: str | None = None
+    commune: str | None = None
+    # The street as the customer (or the agent) typed it; orders created before
+    # that was kept fall back to the normalized street (folded case, no punctuation).
+    # Also the delivery type and the stop desk, so the order can be read out and edited.
+    address: str | None = None
+    delivery_type: str | None = None
+    stop_desk_id: str | None = None
+    confirmation_attempts: int = 0
+    last_confirmation_outcome: str | None = None
+    # Phone, address or products changed after the risk score (D15): no re-scoring.
+    edited_after_scoring: bool = False
     risk: RiskAssessmentResponse
     items: list[OrderItemResponse] = Field(default_factory=list)
+    # Only on GET /orders/{id}: previous orders with the same phone (exact counts).
+    customer_history: CustomerHistory | None = None
 
 
 class OrderListPage(BaseModel):

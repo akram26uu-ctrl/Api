@@ -20,6 +20,7 @@ from app.models.risk_event import RiskEvent
 from app.models.shipment import Shipment, ShipmentEvent
 from app.models.store import Store
 from app.services.api_key_service import ApiKeyService
+from app.services.shipping_service import ShippingService
 
 client = TestClient(app)
 API = "/api/v1/shipping"
@@ -261,20 +262,22 @@ def test_pending_lists_by_reason_with_risk_reasons():
     _shipment(w, hold="awaiting_confirmation")
     _shipment(w, status="accepted")
     body = client.get(f"{API}/pending", headers=w["h"]).json()
-    assert body["counts"] == {"review": 2, "stock": 1, "rejected": 1}
+    # Product/stock problems (mixed source here) are listed with stock, not with risk review.
+    assert body["counts"] == {"review": 1, "stock": 2, "rejected": 1}
     assert len(body["data"]) == 4
     rv = client.get(f"{API}/pending?reason=review", headers=w["h"]).json()
-    assert {i["shipment_id"] for i in rv["data"]} == {str(review), str(mixed)}
+    assert {i["shipment_id"] for i in rv["data"]} == {str(review)}
     item = next(i for i in rv["data"] if i["shipment_id"] == str(review))
     assert item["hold_reason"] == "review" and item["risk_decision"] == "review" and item["risk_score"] == 70
     assert item["reasons"] == ["phone_reused", "high_cancel_rate", "vpn_detected"]
     assert item["customer_name"] == "Ali Ben" and item["wilaya"] == "Alger"
     assert item["cod_amount"] is not None and item["currency"] == "DZD" and item["external_order_id"]
     st = client.get(f"{API}/pending?reason=stock", headers=w["h"]).json()
-    assert [i["shipment_id"] for i in st["data"]] == [str(stock)] and "available_warehouses" in st["data"][0]
+    assert {i["shipment_id"] for i in st["data"]} == {str(stock), str(mixed)}
+    assert all("available_warehouses" in i for i in st["data"])
     rj = client.get(f"{API}/pending?reason=rejected", headers=w["h"]).json()
     assert [i["shipment_id"] for i in rj["data"]] == [str(rejected)]
-    assert rv["pagination"]["total"] == 2 and rv["counts"] == body["counts"]
+    assert rv["pagination"]["total"] == 1 and rv["counts"] == body["counts"]
 
 
 def test_approve_makes_due_and_reject_cancels():
@@ -401,3 +404,173 @@ def test_dispatch_from_only_for_out_of_stock():
     sid = _shipment(w, hold="mixed_source")
     r = client.post(f"{API}/pending/{sid}/dispatch-from", json={"warehouse_id": str(w["warehouse"])}, headers=w["h"])
     assert r.status_code == 409
+
+
+def test_manual_dispatch_accepts_the_order_number_shown_on_the_orders_page():
+    w = _world()
+    oid = _order(w)
+    with SessionLocal() as db:
+        number = db.get(Order, oid).external_order_id
+        db.get(Order, oid).external_order_id = "#" + number
+        db.commit()
+    for ref in ("#" + number, number, f"  {number} "):
+        r = client.post(f"{API}/shipments", json={"order_id": ref}, headers=w["h"])
+        assert r.status_code == 200, (ref, r.text)
+        assert r.json()["shipment"]["order_id"] == str(oid)
+    assert client.post(f"{API}/shipments", json={"order_id": "no-such-order"}, headers=w["h"]).status_code == 404
+    assert client.post(f"{API}/shipments", json={"order_id": ""}, headers=w["h"]).status_code == 422
+
+
+def test_manual_dispatch_rechecks_stock_after_an_out_of_stock_hold():
+    """Merchant-held stock: an order held out of stock ships once stock is added and the merchant sends it."""
+    from app.models.order_item import OrderItem
+    from app.models.product import Product, StockLevel
+    w = _world(environment="live")
+    oid = _order(w)
+    with SessionLocal() as db:
+        db.add(OrderItem(order_id=oid, product_name="Lamp", sku="OOS-1", quantity=1, unit_price=Decimal("100")))
+        product = Product(merchant_id=w["merchant"], store_id=w["store"], sku="OOS-1", name="Lamp", fulfillment="merchant")
+        db.add(product)
+        db.flush()
+        db.add(StockLevel(product_id=product.id, warehouse_id=None, on_hand=0, reserved=0, inbound=0))
+        pid = product.id
+        db.commit()
+    r = client.post(f"{API}/shipments", json={"order_id": str(oid)}, headers=w["h"])
+    assert r.status_code == 409 and r.json()["detail"] == "out_of_stock", r.text
+    with SessionLocal() as db:
+        db.query(StockLevel).filter(StockLevel.product_id == pid).update({"on_hand": 5})
+        db.commit()
+    r = client.post(f"{API}/shipments", json={"order_id": str(oid)}, headers=w["h"])
+    # the hold is released and the stock reserved; the dispatch itself then reaches the carrier
+    # (the sandbox carrier refuses LIVE, so the call ends in dispatch_error here, not in a hold)
+    assert r.status_code == 502 and r.json()["detail"] == "dispatch_error", r.text
+    with SessionLocal() as db:
+        assert db.query(StockLevel).filter(StockLevel.product_id == pid).one().reserved == 1
+        assert db.query(Shipment).filter(Shipment.order_id == oid).one().hold_reason is None
+
+
+def _held_unmapped(w, name, sku=None):
+    from app.models.order_item import OrderItem
+    from app.models.product import Product
+    oid = _order(w)
+    with SessionLocal() as db:
+        # Unlinked products are held only for a store that keeps an Ordium catalogue.
+        if not db.query(Product.id).filter(Product.store_id == w["store"]).first():
+            db.add(Product(merchant_id=w["merchant"], store_id=w["store"], sku="CATALOGUE-1", name="Catalogue", fulfillment="merchant"))
+        db.add(OrderItem(order_id=oid, product_name=name, sku=sku, quantity=1, unit_price=Decimal("100")))
+        db.commit()
+    r = client.post(f"{API}/shipments", json={"order_id": str(oid)}, headers=w["h"])
+    assert r.status_code == 409 and r.json()["detail"] == "unmapped_product", r.text
+    with SessionLocal() as db:
+        shipment = db.query(Shipment).filter(Shipment.order_id == oid).one()
+        return str(shipment.id), str(db.query(OrderItem).filter(OrderItem.order_id == oid).one().id)
+
+
+def test_pending_link_item_to_existing_product_releases_every_order_with_that_line():
+    from app.models.product import Product
+    w = _world()
+    first, item = _held_unmapped(w, "Jdjdj")
+    second, _ = _held_unmapped(w, "  jdjdj ")
+    other, _ = _held_unmapped(w, "Lamp")
+    with SessionLocal() as db:
+        p = Product(merchant_id=w["merchant"], store_id=w["store"], sku="SKU-9", name="Jdjdj", fulfillment="merchant")
+        db.add(p)
+        db.commit()
+        pid = str(p.id)
+    pending = client.get(f"{API}/pending", headers=w["h"]).json()["data"]
+    row = next(x for x in pending if x["shipment_id"] == first)
+    assert row["customer_phone"] and row["customer_phone"].startswith("05")  # for the call / WhatsApp shortcuts
+    assert row["items"] == [{"id": item, "name": "Jdjdj", "sku": None, "quantity": 1, "product_id": None,
+                             "product_name": None, "available": None}]
+    r = client.post(f"{API}/pending/{first}/link-item", json={"item_id": item, "product_id": pid}, headers=w["h"])
+    assert r.status_code == 200, r.text
+    with SessionLocal() as db:
+        holds = {str(s.id): s.hold_reason for s in db.query(Shipment).filter(Shipment.store_id == w["store"])}
+    assert holds[first] != "unmapped_product" and holds[second] != "unmapped_product"
+    assert holds[other] == "unmapped_product"
+
+
+def test_pending_link_item_can_create_the_product():
+    from app.models.product import Product
+    w = _world()
+    sid, item = _held_unmapped(w, "Lamp", sku="LMP-1")
+    assert client.post(f"{API}/pending/{sid}/link-item", json={"item_id": item}, headers=w["h"]).status_code == 422
+    r = client.post(f"{API}/pending/{sid}/link-item", json={"item_id": item, "create": True}, headers=w["h"])
+    assert r.status_code == 200, r.text
+    assert r.json()["hold_reason"] != "unmapped_product"
+    with SessionLocal() as db:
+        p = db.query(Product).filter(Product.store_id == w["store"], Product.sku == "LMP-1").one()
+        assert (p.sku, p.name, p.fulfillment) == ("LMP-1", "Lamp", "merchant")
+    nosku, line = _held_unmapped(w, "Gift box")
+    assert client.post(f"{API}/pending/{nosku}/link-item", json={"item_id": line, "create": True},
+                       headers=w["h"]).status_code == 200
+    with SessionLocal() as db:
+        assert db.query(Product).filter(Product.name == "Gift box", Product.store_id == w["store"]).one().sku.startswith("P-")
+    # a product of another merchant's store is refused
+    other = _world()
+    with SessionLocal() as db:
+        foreign = Product(merchant_id=other["merchant"], store_id=other["store"], sku="X", name="X")
+        db.add(foreign)
+        db.commit()
+        fid = str(foreign.id)
+    sid2, item2 = _held_unmapped(w, "Cup")
+    assert client.post(f"{API}/pending/{sid2}/link-item", json={"item_id": item2, "product_id": fid},
+                       headers=w["h"]).status_code == 404
+
+
+def test_courier_stock_quantity_is_reserved_and_sent_with_the_courier_code():
+    """A product kept at the delivery company: the merchant enters its quantity there, the order
+    reserves it from that warehouse and the request carries the courier's product code."""
+    from app.models.order_item import OrderItem
+    from app.models.product import Product, ProductCarrierLink, StockLevel
+    from app.services.dispatch_service import DispatchService
+    w = _world(scopes=("shipping:read", "shipping:write", "inventory:read", "inventory:write"))
+    with SessionLocal() as db:
+        product = Product(merchant_id=w["merchant"], store_id=w["store"], sku="SOFA-1", name="Sofa", fulfillment="carrier")
+        db.add(product)
+        db.flush()
+        db.add(ProductCarrierLink(product_id=product.id, carrier_account_id=w["account"], external_product_id="prod001"))
+        pid = product.id
+        db.commit()
+    r = client.put(f"/api/v1/inventory/products/{pid}/stock", headers=w["h"],
+                   json={"quantity": 3, "warehouse_id": str(w["warehouse"])})
+    assert r.status_code == 200 and r.json()["on_hand"] == 3, r.text
+    other = _world()
+    assert client.put(f"/api/v1/inventory/products/{pid}/stock", headers=w["h"],
+                      json={"quantity": 3, "warehouse_id": str(other["warehouse"])}).status_code == 404
+    oid = _order(w)
+    with SessionLocal() as db:
+        db.add(OrderItem(order_id=oid, product_name="Sofa", sku="sofa-1 ", quantity=2, unit_price=Decimal("100")))
+        db.commit()
+    with SessionLocal() as db:
+        order = db.get(Order, oid)
+        shipment = ShippingService(db).on_decision(order, db.get(Merchant, w["merchant"]), RiskDecision.ALLOW)
+        assert shipment.warehouse_id == w["warehouse"] and shipment.hold_reason is None
+        level = db.query(StockLevel).filter_by(product_id=pid, warehouse_id=w["warehouse"]).one()
+        assert (level.on_hand, level.reserved) == (3, 2)
+        request = DispatchService(db)._request(shipment, order)
+        assert request.warehouse_external_id == "ORN"
+        assert [(l.carrier_ref, l.quantity) for l in request.lines] == [("prod001", 2)]
+        db.rollback()
+
+
+def test_ensure_warehouses_adds_them_for_accounts_linked_before(monkeypatch):
+    from app.services.carrier_account_service import CarrierAccountService
+    from app.services.carriers.base import Capabilities, WarehouseInfo
+    w = _world()
+    with SessionLocal() as db:
+        account = db.get(CarrierAccount, w["account"])
+        db.query(CarrierWarehouse).filter_by(carrier_account_id=account.id).delete()
+        db.flush()
+
+        class Adapter:
+            capabilities = Capabilities(webhooks=False, warehouses=True, stop_desks=True, cancel=True)
+
+            def list_warehouses(self):
+                return [WarehouseInfo("ecotrack-stock", "Stock X", "", "")]
+        monkeypatch.setattr(CarrierAccountService, "adapter_for", lambda self, a: Adapter())
+        service = CarrierAccountService(db)
+        assert service.ensure_warehouses(account) is True
+        assert service.ensure_warehouses(account) is False  # once only
+        assert [x.external_id for x in db.query(CarrierWarehouse).filter_by(carrier_account_id=account.id)] == ["ecotrack-stock"]
+        db.rollback()

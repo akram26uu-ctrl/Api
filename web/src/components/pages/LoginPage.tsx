@@ -8,10 +8,10 @@
 import React, { useId, useState } from 'react';
 import { Lock, Mail, Eye, EyeOff, ArrowRight, ArrowLeft } from 'lucide-react';
 import { Button } from '../common/Button';
-import { Modal } from '../common/Modal';
 import { BrandLogo } from '../common/BrandLogo';
 import { FormAlert } from '../common/FormAlert';
 import { LanguageSwitcher } from '../common/LanguageSwitcher';
+import { GoogleSignIn } from '../common/GoogleSignIn';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { authApi } from '../../lib/api/auth';
 import { AuthSession } from '../../lib/api/types';
@@ -41,7 +41,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate, onLoginSuccess
   const [requestId, setRequestId] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [submitCount, setSubmitCount] = useState(0);
-  const [showForgotModal, setShowForgotModal] = useState(false);
   // Why the user landed here: set by the app when a session expires or ends in another tab.
   const [sessionNotice] = useState<string | null>(() => {
     try { return new URLSearchParams(window.location.search).get('session'); } catch { return null; }
@@ -118,7 +117,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate, onLoginSuccess
 
   return (
     <div className="min-h-screen bg-[#080B12] text-[#F8FAFC] flex flex-col py-6 sm:py-8 px-4 sm:px-6 relative overflow-hidden">
-      <div aria-hidden="true" className="absolute top-1/4 -start-32 w-96 h-96 bg-[#6C5CE7]/15 rounded-full blur-3xl pointer-events-none" />
+      <div aria-hidden="true" className="absolute top-1/4 -start-32 w-96 h-96 bg-[#22d3ee]/15 rounded-full blur-3xl pointer-events-none" />
       <div aria-hidden="true" className="absolute bottom-1/4 -end-32 w-96 h-96 bg-[#22D3EE]/10 rounded-full blur-3xl pointer-events-none" />
 
       <header className="max-w-6xl w-full mx-auto flex items-center justify-between gap-3 z-10">
@@ -141,7 +140,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate, onLoginSuccess
         <div className="w-full max-w-md">
           <div className="ordium-auth-card p-6 sm:p-8">
             <div className="text-center mb-7 space-y-2">
-              <div className="w-12 h-12 mx-auto rounded-xl bg-gradient-to-br from-[#6C5CE7]/30 to-[#22D3EE]/20 border border-white/10 flex items-center justify-center mb-4">
+              <div className="w-12 h-12 mx-auto rounded-xl bg-gradient-to-br from-[#22d3ee]/30 to-[#22D3EE]/20 border border-white/10 flex items-center justify-center mb-4">
                 <Lock aria-hidden="true" className="w-5 h-5 text-[#22D3EE]" />
               </div>
               <h1 className="text-2xl font-bold tracking-tight text-white">{t('auth.login_title', 'Sign in to ORDIUM')}</h1>
@@ -159,6 +158,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate, onLoginSuccess
             )}
             <div className="mb-5">
               <FormAlert message={errorMessage} requestId={requestId} focusKey={submitCount} />
+            </div>
+
+            <div className="mb-5">
+              <GoogleSignIn onError={setErrorMessage} />
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-5" noValidate>
@@ -188,7 +191,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate, onLoginSuccess
               <div>
                 <div className="flex items-center justify-between gap-3 mb-1.5">
                   <label htmlFor={passwordId} className="ordium-label !mb-0">{t('auth.password_label', 'Password')}</label>
-                  <button type="button" onClick={() => setShowForgotModal(true)} className="text-xs font-medium text-[#52D9E8] hover:underline">
+                  <button type="button" onClick={() => onNavigate('/forgot-password')} className="text-xs font-medium text-[#52D9E8] hover:underline">
                     {t('auth.forgot_password', 'Forgot password?')}
                   </button>
                 </div>
@@ -252,17 +255,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onNavigate, onLoginSuccess
         © {new Date().getFullYear()} ORDIUM. {t('footer.all_rights', 'All rights reserved.')}
       </footer>
 
-      <Modal
-        isOpen={showForgotModal}
-        onClose={() => setShowForgotModal(false)}
-        title={t('auth.forgot_password_title', 'Password Reset')}
-        description={t('auth.forgot_password_desc', "Account recovery is managed by your organization's ORDIUM administrator or via security key verification.")}
-        maxWidth="sm"
-      >
-        <Button variant="primary" size="md" onClick={() => setShowForgotModal(false)} className="w-full justify-center">
-          {t('common.close', 'Close')}
-        </Button>
-      </Modal>
     </div>
   );
 };

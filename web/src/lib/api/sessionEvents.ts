@@ -31,6 +31,27 @@ export function broadcastSignOut(): void {
   ch?.close();
 }
 
+const SIGNED_IN_PREFIX = 'signed_in:';
+
+/**
+ * A tab now shows this signed-in user. Every open tab shares one session cookie, so a sign-in
+ * as someone else in another tab silently changes who the other tabs act as; they listen for
+ * this and reload their session instead of showing the previous account.
+ */
+export function broadcastSignedIn(userId: string): void {
+  const ch = channel();
+  ch?.postMessage(`${SIGNED_IN_PREFIX}${userId}`);
+  ch?.close();
+}
+
+export function onSignedInElsewhere(handler: (userId: string) => void): () => void {
+  const ch = channel();
+  if (ch) ch.onmessage = message => {
+    if (typeof message.data === 'string' && message.data.startsWith(SIGNED_IN_PREFIX)) handler(message.data.slice(SIGNED_IN_PREFIX.length));
+  };
+  return () => { ch?.close(); };
+}
+
 export function onSessionEnded(handler: (reason: SessionEndReason) => void): () => void {
   const local = (event: Event) => handler((event as CustomEvent<SessionEndReason>).detail);
   window.addEventListener(EVENT_NAME, local);
@@ -40,4 +61,16 @@ export function onSessionEnded(handler: (reason: SessionEndReason) => void): () 
     window.removeEventListener(EVENT_NAME, local);
     ch?.close();
   };
+}
+
+const PERMISSIONS_EVENT = 'ordium:permissions-stale';
+
+/** A request was refused for lack of permission: the member's permissions may have changed. */
+export function notifyPermissionsStale(): void {
+  window.dispatchEvent(new Event(PERMISSIONS_EVENT));
+}
+
+export function onPermissionsStale(handler: () => void): () => void {
+  window.addEventListener(PERMISSIONS_EVENT, handler);
+  return () => window.removeEventListener(PERMISSIONS_EVENT, handler);
 }

@@ -3,7 +3,7 @@ from threading import Lock
 from datetime import datetime, timedelta, timezone
 import time
 
-from fastapi import Depends, HTTPException, Response, status
+from fastapi import Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -46,7 +46,13 @@ def get_current_api_key(
         )
 
     try:
-        return ApiKeyService(db).authenticate(raw_key)
+        api_key = ApiKeyService(db).authenticate(raw_key)
+        # End the transaction so the connection goes back to the pool before the
+        # rate limiter opens its own session. Holding it made every request need
+        # two pooled connections at once, which exhausted the pool under a few
+        # parallel requests. This also persists last_used_at on read-only requests.
+        db.commit()
+        return api_key
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -216,3 +222,12 @@ def get_current_live_api_key(
             detail="This endpoint is available only with a live API key",
         )
     return api_key
+
+
+def require_shipping_plan(request: Request, api_key: ApiKey = Depends(get_current_rate_limited_api_key)) -> None:
+    """Router dependency for the shipping API: plans without shipping may read and
+    wind down existing shipments, but not link carriers or dispatch."""
+    from app.services import entitlements
+
+    if entitlements.shipping_request_needs_plan(request):
+        entitlements.require_shipping(api_key.merchant, api_key.environment)

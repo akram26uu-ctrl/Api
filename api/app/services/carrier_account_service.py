@@ -60,6 +60,22 @@ class CarrierAccountService:
             if external_id not in seen:
                 row.is_active = False
 
+    def ensure_warehouses(self, account: CarrierAccount) -> bool:
+        """Accounts linked before their carrier gained warehouses (e.g. Ecotrack stock) get them on
+        first use. Returns True when warehouses were added; never raises."""
+        if account.status == "disabled" or self.db.query(CarrierWarehouse.id).filter(
+                CarrierWarehouse.carrier_account_id == account.id).first() is not None:
+            return False
+        try:
+            adapter = self.adapter_for(account)
+            if not adapter.capabilities.warehouses:
+                return False
+            self._sync_warehouses(account, adapter)
+            self.db.flush()
+        except Exception:  # an unreachable carrier must not break the page that asked
+            return False
+        return True
+
     def link(self, merchant_id: UUID, store_id: UUID, environment: str, carrier_code: str,
              display_name: str, credentials: dict) -> CarrierAccount:
         # Raises CarrierNotAvailable / CarrierAuthError before anything is stored.

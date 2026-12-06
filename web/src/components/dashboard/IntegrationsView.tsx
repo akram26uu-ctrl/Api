@@ -1,18 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { RejectedStoreOrders } from './RejectedStoreOrders';
 import {
-  AlertCircle, CheckCircle2, Copy, KeyRound, Link2, PauseCircle, PlayCircle,
-  Plug, ShieldCheck, Store, Trash2, Code2, ShoppingBag, Globe, Boxes, BookOpen,
+  AlertCircle, CheckCircle2, Copy, KeyRound, Link2, PauseCircle, PlayCircle, Plus,
+  Plug, ShieldCheck, Store, Trash2, Code2, ShoppingBag, Globe, Boxes, BookOpen, ShoppingCart,
 } from 'lucide-react';
 import { ordiumClient } from '../../lib/api/client';
 import { CreatedIntegrationConnection, IntegrationConnection, IntegrationPlatform } from '../../lib/api/types';
 import { Button } from '../common/Button';
 import { EmptyState, LoadingState } from '../common/EmptyState';
 import { Modal } from '../common/Modal';
+import { OverflowMenu } from '../common/OverflowMenu';
 import { useLanguage } from '../../i18n/LanguageContext';
 
 interface IntegrationsViewProps {
   storeId: string | null;
+  /** The platform the merchant named at sign-up; the add form opens on it. */
+  preferredPlatform?: string | null;
 }
+
+const KNOWN_PLATFORMS: IntegrationPlatform[] = ['shopify', 'youcan', 'woocommerce', 'ayor', 'custom'];
 
 const SAMPLE_PAYLOAD = `{
   "event": "order.created",
@@ -39,6 +45,11 @@ const SAMPLE_PAYLOAD = `{
 
 const SHOPIFY_DOMAIN = /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/;
 const normalizeShopifyDomain = (value: string) => value.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+// Ayor shop subdomain ("my-shop" from "https://my-shop.ayor.store/") or numeric shop ID.
+const AYOR_SHOP = /^[a-z0-9][a-z0-9_-]{0,99}$/;
+const normalizeAyorShop = (value: string) => value.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split('.')[0];
+// Platforms whose receiving URL carries the secret key; it is shown only once, at creation.
+const URL_TOKEN_PLATFORMS: string[] = ['ayor'];
 
 interface PlatformInfo {
   id: IntegrationPlatform;
@@ -52,13 +63,17 @@ interface PlatformInfo {
   steps: string[];
 }
 
-export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ storeId }) => {
+export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ storeId, preferredPlatform }) => {
   const { t, language } = useLanguage();
   const locale = language === 'ar' ? 'ar-DZ' : language === 'fr' ? 'fr-DZ' : 'en-GB';
   const [connections, setConnections] = useState<IntegrationConnection[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [platform, setPlatform] = useState<IntegrationPlatform>('shopify');
+  const [platform, setPlatform] = useState<IntegrationPlatform>(() => {
+    const named = (preferredPlatform ?? '').toLowerCase();
+    if (KNOWN_PLATFORMS.includes(named as IntegrationPlatform)) return named as IntegrationPlatform;
+    return named && named !== 'other' ? 'custom' : 'shopify';
+  });
   const [displayName, setDisplayName] = useState('');
   const [externalStoreId, setExternalStoreId] = useState('');
   const [creating, setCreating] = useState(false);
@@ -88,6 +103,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ storeId }) =
         t('dashboard.integrations.shopify_step3', 'Choose the event "Order creation", format JSON, paste the ORDIUM URL and save.'),
         t('dashboard.integrations.shopify_step4', 'Copy the signing secret Shopify shows in the Webhooks section ("Your webhooks will be signed with…").'),
         t('dashboard.integrations.shopify_step5', 'Back in ORDIUM, click "Add signing secret" on the connection, paste it and save. Then place a test order.'),
+        t('dashboard.integrations.shopify_step6', 'Recommended: create a second webhook with the event "Order cancellation" and the same URL, so an order cancelled in Shopify is closed in ORDIUM and never ships.'),
       ],
     },
     {
@@ -104,6 +120,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ storeId }) =
         t('dashboard.integrations.youcan_step2', 'In your YouCan dashboard add a webhook for new orders and paste the ORDIUM URL.'),
         t('dashboard.integrations.youcan_step3', 'If YouCan shows its own signing secret, paste it here with "Add signing secret"; otherwise enter the ORDIUM secret in YouCan.'),
         t('dashboard.integrations.youcan_step4', 'Place a test order and check that "Last order received" updates below.'),
+        t('dashboard.integrations.youcan_step5', 'Recommended: add the same URL for the order cancelled event too, so a cancelled order never ships.'),
       ],
     },
     {
@@ -119,6 +136,22 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ storeId }) =
         t('dashboard.integrations.woocommerce_step2', 'Create a new webhook and choose the Order created topic.'),
         t('dashboard.integrations.woocommerce_step3', 'Copy the receiving URL and secret from the connection details once it is created.'),
         t('dashboard.integrations.woocommerce_step4', 'Paste the URL and secret in WooCommerce, save, then place a test order.'),
+        t('dashboard.integrations.woocommerce_step5', 'Recommended: create a second webhook with the Order updated topic, the same URL and secret, so an order cancelled in WooCommerce is closed in ORDIUM and never ships.'),
+      ],
+    },
+    {
+      id: 'ayor',
+      icon: <ShoppingCart className="h-5 w-5" />,
+      name: 'Ayor',
+      badge: t('dashboard.integrations.beta', 'Beta'),
+      summary: t('dashboard.integrations.ayor_summary', 'Receive orders from your Ayor shop and landing pages through an Ayor webhook.'),
+      externalLabel: t('dashboard.integrations.ayor_shop_label', 'Ayor shop subdomain or shop ID'),
+      externalPlaceholder: 'my-shop',
+      externalHint: t('dashboard.integrations.ayor_shop_hint', 'The first part of your Ayor shop address (my-shop in my-shop.ayor…), or the shop ID. ORDIUM accepts only orders from this shop.'),
+      steps: [
+        t('dashboard.integrations.ayor_step1', 'Create the connection here, then copy the order receiving URL. It contains a secret key and is shown only once.'),
+        t('dashboard.integrations.ayor_step2', 'In Ayor, open the webhook settings (or ask Ayor support) and add the ORDIUM URL for the order.created event.'),
+        t('dashboard.integrations.ayor_step3', 'Place a test order on your Ayor shop and check that "Last order received" updates below.'),
       ],
     },
     {
@@ -133,6 +166,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ storeId }) =
         t('dashboard.integrations.custom_step1', 'Create the connection and copy the receiving URL and signing secret.'),
         t('dashboard.integrations.custom_step2', 'When an order is created, POST the JSON below to the URL with event "order.created".'),
         t('dashboard.integrations.custom_step3', 'Sign the raw JSON body with HMAC-SHA256 using the secret and send it in the X-ORDIUM-Signature header.'),
+        t('dashboard.integrations.custom_step4', 'When an order is cancelled, send the same order id with event "order.cancelled" so it is closed in ORDIUM and never ships.'),
       ],
     },
   ], [t]);
@@ -171,12 +205,16 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ storeId }) =
 
   const externalIdError = platform === 'shopify' && externalStoreId.trim() && !SHOPIFY_DOMAIN.test(normalizeShopifyDomain(externalStoreId))
     ? t('dashboard.integrations.shopify_domain_invalid', 'Enter a domain ending in .myshopify.com')
-    : null;
+    : platform === 'ayor' && externalStoreId.trim() && !AYOR_SHOP.test(normalizeAyorShop(externalStoreId))
+      ? t('dashboard.integrations.ayor_shop_invalid', 'Enter the shop subdomain (letters, numbers and dashes) or its shop ID')
+      : null;
 
   const handleCreate = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!storeId || creating || externalIdError) return;
-    const normalizedExternalId = platform === 'shopify' ? normalizeShopifyDomain(externalStoreId) : externalStoreId.trim();
+    const normalizedExternalId = platform === 'shopify'
+      ? normalizeShopifyDomain(externalStoreId)
+      : platform === 'ayor' ? normalizeAyorShop(externalStoreId) : externalStoreId.trim();
     const normalizedName = displayName.trim();
     if (!normalizedExternalId || normalizedName.length < 2) return;
     setCreating(true);
@@ -259,6 +297,8 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ storeId }) =
   };
 
   const fieldClass = 'min-h-12 w-full rounded-xl border border-white/10 bg-[var(--ordium-canvas)] px-3 text-sm text-white placeholder:text-[#66758A] focus:outline-none focus:border-[var(--ordium-signal)] focus:ring-2 focus:ring-[var(--ordium-signal)]/15 disabled:opacity-60';
+  const [addOpen, setAddOpen] = useState(false);
+  const showAdd = addOpen || (!loading && connections.length === 0);
   const pendingCount = connections.filter(item => item.signing_secret_configured === false).length;
 
   return (
@@ -270,19 +310,19 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ storeId }) =
             {t('dashboard.integrations.title', 'Connect your store to ORDIUM')}
           </h2>
           <p className="mt-2 text-sm">
-            {t('dashboard.integrations.subtitle_all', 'Receive new orders automatically from Shopify, YouCan, WooCommerce or a store on your own hosting. Each connection is tied to the selected store and every delivery is signature-checked.')}
+            {t('dashboard.integrations.subtitle_all', 'Receive new orders automatically from Shopify, YouCan, WooCommerce, Ayor or a store on your own hosting. Each connection is tied to the selected store and every delivery is verified.')}
           </p>
           <div className="mt-4 flex flex-wrap gap-2 text-xs">
             <span className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-black/15 px-3 py-2 text-[#C7D2E0]">
               <Store aria-hidden="true" className="h-3.5 w-3.5 text-[var(--ordium-signal)]" />
               {loading ? '—' : connections.length.toLocaleString(locale)} {t('dashboard.integrations.connection_count', 'connections')}
             </span>
-            <span className="inline-flex items-center gap-2 rounded-xl border border-[var(--ordium-success)]/20 bg-[var(--ordium-success)]/[0.06] px-3 py-2 text-[#8AE7BD]">
+            <span className="inline-flex items-center gap-2 rounded-xl border border-[var(--ordium-success)]/20 bg-[var(--ordium-success)]/[0.06] px-3 py-2 text-[var(--ordium-success)]">
               <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[var(--ordium-success)]" />
               {loading ? '—' : connections.filter(item => item.is_active && item.signing_secret_configured !== false).length.toLocaleString(locale)} {t('dashboard.integrations.active_count', 'active')}
             </span>
             {pendingCount > 0 && (
-              <span className="inline-flex items-center gap-2 rounded-xl border border-amber-400/25 bg-amber-400/[0.06] px-3 py-2 text-amber-200">
+              <span className="inline-flex items-center gap-2 rounded-xl border border-[var(--ordium-warning)]/25 bg-[var(--ordium-warning)]/[0.06] px-3 py-2 text-[var(--ordium-warning)]">
                 <KeyRound aria-hidden="true" className="h-3.5 w-3.5" />
                 {pendingCount.toLocaleString(locale)} {t('dashboard.integrations.pending_count', 'awaiting signing secret')}
               </span>
@@ -292,33 +332,136 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ storeId }) =
       </section>
 
       {!storeId && (
-        <div className="rounded-xl border border-amber-400/20 bg-amber-400/[0.06] p-4 text-sm text-amber-200">
+        <div className="rounded-xl border border-[var(--ordium-warning)]/20 bg-[var(--ordium-warning)]/[0.06] p-4 text-sm text-[var(--ordium-warning)]">
           {t('dashboard.integrations.select_store', 'Select an active store at the top of the dashboard first.')}
         </div>
       )}
 
       {errorMessage && (
-        <div role="alert" className="flex items-start gap-3 rounded-xl border border-red-400/25 bg-red-400/[0.06] p-4 text-sm text-red-200">
+        <div role="alert" className="flex items-start gap-3 rounded-xl border border-[var(--ordium-danger)]/25 bg-[var(--ordium-danger)]/[0.06] p-4 text-sm text-[var(--ordium-danger)]">
           <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
           <div className="min-w-0 flex-1">{errorMessage}</div>
           <button type="button" onClick={() => setErrorMessage(null)} className="text-xs underline">{t('common.close', 'Close')}</button>
         </div>
       )}
       {successMessage && (
-        <div role="status" className="flex items-start gap-3 rounded-xl border border-emerald-400/25 bg-emerald-400/[0.06] p-4 text-sm text-emerald-200">
+        <div role="status" className="flex items-start gap-3 rounded-xl border border-[var(--ordium-success)]/25 bg-[var(--ordium-success)]/[0.06] p-4 text-sm text-[var(--ordium-success)]">
           <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
           <div className="min-w-0 flex-1">{successMessage}</div>
           <button type="button" onClick={() => setSuccessMessage(null)} className="text-xs underline">{t('common.close', 'Close')}</button>
         </div>
       )}
 
-      <section className="dashboard-panel p-4 sm:p-6" aria-labelledby="integration-add-title">
-        <div className="mb-5">
-          <h3 id="integration-add-title" className="text-base font-semibold text-white">{t('dashboard.integrations.add_title', 'Add a connection')}</h3>
-          <p className="mt-1 text-sm text-[var(--ordium-muted)]">{t('dashboard.integrations.choose_platform', 'Choose where your store runs. ORDIUM shows the exact steps for that platform.')}</p>
+      <RejectedStoreOrders />
+
+      <section className="space-y-4" aria-labelledby="integration-list-title">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h3 id="integration-list-title" className="text-base font-semibold text-white">{t('dashboard.integrations.list_title', 'Current store connections')}</h3>
+            <p className="mt-1 text-sm text-[var(--ordium-muted)]">{t('dashboard.integrations.list_desc', 'Only connections for the selected store appear here.')}</p>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => void fetchConnections()} disabled={loading || !storeId}>{t('dashboard.integrations.refresh', 'Refresh')}</Button>
         </div>
 
-        <div role="radiogroup" aria-labelledby="integration-add-title" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {loadError && (
+          <div role="alert" className="rounded-xl border border-[var(--ordium-danger)]/25 bg-[var(--ordium-danger)]/[0.06] p-4 text-sm text-[var(--ordium-danger)]">
+            {loadError}
+            <Button variant="outline" size="sm" className="ms-3" onClick={() => void fetchConnections()}>{t('dashboard.integrations.retry', 'Retry')}</Button>
+          </div>
+        )}
+
+        {loading ? <LoadingState message={t('dashboard.integrations.loading', 'Loading store connections…')} /> :
+          connections.length === 0 ? (
+            <EmptyState
+              title={t('dashboard.integrations.empty_title', 'This store is not connected yet')}
+              description={t('dashboard.integrations.empty_desc', 'Add a connection above so ORDIUM starts receiving orders from this store.')}
+              icon={<Link2 className="h-8 w-8" />}
+            />
+          ) : (
+            <div className="space-y-3">
+              {connections.map(item => {
+                const awaitingSecret = item.signing_secret_configured === false;
+                const providerSigned = item.platform === 'shopify' || item.platform === 'youcan';
+                const urlHoldsKey = URL_TOKEN_PLATFORMS.includes(item.platform);
+                return (
+                  <article key={item.id} className={`dashboard-panel p-4 sm:p-5 ${awaitingSecret ? '!border-[var(--ordium-warning)]/30' : ''}`}>
+                    <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h4 className="break-words text-sm font-semibold text-white">{item.display_name}</h4>
+                          {awaitingSecret ? (
+                            <span className="rounded-full border border-[var(--ordium-warning)]/30 bg-[var(--ordium-warning)]/[0.08] px-2.5 py-1 text-xs font-semibold text-[var(--ordium-warning)]">{t('dashboard.integrations.awaiting_secret', 'Awaiting signing secret')}</span>
+                          ) : (
+                            <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${item.is_active ? 'border-[var(--ordium-success)]/25 bg-[var(--ordium-success)]/[0.07] text-[var(--ordium-success)]' : 'border-white/10 bg-white/[0.04] text-[var(--ordium-muted)]'}`}>
+                              {item.is_active ? t('dashboard.integrations.active', 'Active') : t('dashboard.integrations.paused', 'Paused')}
+                            </span>
+                          )}
+                          <span className="rounded-full border border-white/10 bg-black/10 px-2.5 py-1 text-xs text-[#C1CCDA]">{platformName(item.platform)}</span>
+                        </div>
+                        <p className="mt-1 break-all text-xs text-[var(--ordium-muted)]" dir="ltr">{item.external_store_id}</p>
+                        {awaitingSecret && (
+                          <p className="mt-3 rounded-lg border border-[var(--ordium-warning)]/20 bg-[var(--ordium-warning)]/[0.05] p-3 text-xs leading-relaxed text-[var(--ordium-warning)]">
+                            {t('dashboard.integrations.awaiting_secret_desc', 'Orders are rejected until you paste the signing secret your store platform shows after you create the webhook.')}
+                          </p>
+                        )}
+                        <div className="mt-4">
+                          <span className="mb-1.5 block text-xs font-medium text-[#8492A6]">{t('dashboard.integrations.receiver_url', 'Order receiving URL')}</span>
+                          <div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[var(--ordium-canvas)] p-2" dir="ltr">
+                            <code className="min-w-0 flex-1 break-all text-xs text-[var(--ordium-signal)]">{urlHoldsKey ? `${item.webhook_url}?token=••••••••` : item.webhook_url}</code>
+                            {!urlHoldsKey && (
+                              <Button type="button" variant="ghost" size="sm" className="shrink-0 px-2" onClick={() => void copyText(item.webhook_url, `url-${item.id}`)} aria-label={t('dashboard.integrations.copy_url', 'Copy URL')}>
+                                {copied === `url-${item.id}` ? <CheckCircle2 aria-hidden="true" className="h-4 w-4 text-[var(--ordium-success)]" /> : <Copy aria-hidden="true" className="h-4 w-4" />}
+                              </Button>
+                            )}
+                          </div>
+                          {urlHoldsKey && (
+                            <p className="mt-1.5 text-xs leading-relaxed text-[#8492A6]">
+                              {t('dashboard.integrations.url_key_hidden', 'The full URL contains a secret key and was shown only when the connection was created. If you lost it, delete this connection and create a new one.')}
+                            </p>
+                          )}
+                        </div>
+                        <p className="mt-3 text-xs text-[#8492A6]">
+                          {item.last_event_at
+                            ? `${t('dashboard.integrations.last_received', 'Last order received')}: ${new Date(item.last_event_at).toLocaleString(locale)}`
+                            : t('dashboard.integrations.never_received', 'No order has arrived through this connection yet.')}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-2 lg:justify-end">
+                        {providerSigned && (
+                          <Button variant={awaitingSecret ? 'primary' : 'outline'} size="sm" onClick={() => openSecretDialog(item)} leftIcon={<KeyRound aria-hidden="true" className="h-4 w-4" />}>
+                            {awaitingSecret ? t('dashboard.integrations.add_secret', 'Add signing secret') : t('dashboard.integrations.replace_secret', 'Replace signing secret')}
+                          </Button>
+                        )}
+                        <OverflowMenu label={t('common.more_actions', 'المزيد')} items={[
+                          { key: 'toggle', label: item.is_active ? t('dashboard.integrations.pause', 'Pause') : t('dashboard.integrations.resume', 'Resume'), icon: item.is_active ? <PauseCircle /> : <PlayCircle />, disabled: busyId === item.id, onSelect: () => void handleToggle(item) },
+                          { key: 'delete', label: t('dashboard.integrations.delete', 'Delete'), icon: <Trash2 />, danger: true, disabled: busyId === item.id, onSelect: () => setDeleteTarget(item) },
+                        ]} />
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+      </section>
+
+      {!loading && !showAdd && connections.length > 0 && (
+        <div>
+          <Button variant="outline" size="md" onClick={() => setAddOpen(true)} disabled={!storeId} leftIcon={<Plus aria-hidden="true" className="h-4 w-4" />}>{t('dashboard.integrations.add_connection', 'إضافة ربط')}</Button>
+        </div>
+      )}
+
+      {showAdd && <section className="dashboard-panel p-4 sm:p-6" aria-labelledby="integration-add-title">
+        <div className="mb-5 flex items-start justify-between gap-3">
+          <div>
+            <h3 id="integration-add-title" className="text-base font-semibold text-white">{t('dashboard.integrations.add_title', 'Add a connection')}</h3>
+            <p className="mt-1 text-sm text-[var(--ordium-muted)]">{t('dashboard.integrations.choose_platform', 'Choose where your store runs. ORDIUM shows the exact steps for that platform.')}</p>
+          </div>
+          {/* Once a connection exists the add section is optional: it can be folded away again. */}
+          {connections.length > 0 && addOpen && <Button variant="ghost" size="md" onClick={() => setAddOpen(false)}>{t('common.close', 'إغلاق')}</Button>}
+        </div>
+
+        <div role="radiogroup" aria-labelledby="integration-add-title" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
           {platforms.map(item => {
             const selected = item.id === platform;
             return (
@@ -335,7 +478,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ storeId }) =
               >
                 <span className="flex w-full items-center justify-between gap-2">
                   <span className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border ${selected ? 'border-[var(--ordium-signal)]/40 text-[var(--ordium-signal)]' : 'border-white/10 text-[var(--ordium-muted)]'}`} aria-hidden="true">{item.icon}</span>
-                  {item.badge && <span className="rounded-full border border-violet-400/25 bg-violet-400/[0.08] px-2 py-0.5 text-xs font-semibold text-violet-200">{item.badge}</span>}
+                  {item.badge && <span className="rounded-full border border-cyan-400/25 bg-cyan-400/[0.08] px-2 py-0.5 text-xs font-semibold text-cyan-200">{item.badge}</span>}
                 </span>
                 <span className="text-sm font-semibold text-white">{item.name}</span>
                 <span className="text-xs leading-relaxed text-[var(--ordium-muted)]">{item.summary}</span>
@@ -389,94 +532,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ storeId }) =
             <p className="mt-4 text-xs leading-relaxed text-[#8492A6]">{t('dashboard.integrations.requirements_short', 'Orders must be in DZD and include a customer name, an Algerian phone number and a delivery address.')}</p>
           </aside>
         </div>
-      </section>
-
-      <section className="space-y-4" aria-labelledby="integration-list-title">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h3 id="integration-list-title" className="text-base font-semibold text-white">{t('dashboard.integrations.list_title', 'Current store connections')}</h3>
-            <p className="mt-1 text-sm text-[var(--ordium-muted)]">{t('dashboard.integrations.list_desc', 'Only connections for the selected store appear here.')}</p>
-          </div>
-          <Button variant="outline" size="sm" onClick={() => void fetchConnections()} disabled={loading || !storeId}>{t('dashboard.integrations.refresh', 'Refresh')}</Button>
-        </div>
-
-        {loadError && (
-          <div role="alert" className="rounded-xl border border-red-400/25 bg-red-400/[0.06] p-4 text-sm text-red-200">
-            {loadError}
-            <Button variant="outline" size="sm" className="ms-3" onClick={() => void fetchConnections()}>{t('dashboard.integrations.retry', 'Retry')}</Button>
-          </div>
-        )}
-
-        {loading ? <LoadingState message={t('dashboard.integrations.loading', 'Loading store connections…')} /> :
-          connections.length === 0 ? (
-            <EmptyState
-              title={t('dashboard.integrations.empty_title', 'This store is not connected yet')}
-              description={t('dashboard.integrations.empty_desc', 'Add a connection above so ORDIUM starts receiving orders from this store.')}
-              icon={<Link2 className="h-8 w-8" />}
-            />
-          ) : (
-            <div className="space-y-3">
-              {connections.map(item => {
-                const awaitingSecret = item.signing_secret_configured === false;
-                const providerSigned = item.platform === 'shopify' || item.platform === 'youcan';
-                return (
-                  <article key={item.id} className={`dashboard-panel p-4 sm:p-5 ${awaitingSecret ? '!border-amber-400/30' : ''}`}>
-                    <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h4 className="break-words text-sm font-semibold text-white">{item.display_name}</h4>
-                          {awaitingSecret ? (
-                            <span className="rounded-full border border-amber-400/30 bg-amber-400/[0.08] px-2.5 py-1 text-xs font-semibold text-amber-200">{t('dashboard.integrations.awaiting_secret', 'Awaiting signing secret')}</span>
-                          ) : (
-                            <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${item.is_active ? 'border-[var(--ordium-success)]/25 bg-[var(--ordium-success)]/[0.07] text-[#8AE7BD]' : 'border-white/10 bg-white/[0.04] text-[var(--ordium-muted)]'}`}>
-                              {item.is_active ? t('dashboard.integrations.active', 'Active') : t('dashboard.integrations.paused', 'Paused')}
-                            </span>
-                          )}
-                          <span className="rounded-full border border-white/10 bg-black/10 px-2.5 py-1 text-xs text-[#C1CCDA]">{platformName(item.platform)}</span>
-                        </div>
-                        <p className="mt-1 break-all text-xs text-[var(--ordium-muted)]" dir="ltr">{item.external_store_id}</p>
-                        {awaitingSecret && (
-                          <p className="mt-3 rounded-lg border border-amber-400/20 bg-amber-400/[0.05] p-3 text-xs leading-relaxed text-amber-100">
-                            {t('dashboard.integrations.awaiting_secret_desc', 'Orders are rejected until you paste the signing secret your store platform shows after you create the webhook.')}
-                          </p>
-                        )}
-                        <div className="mt-4">
-                          <span className="mb-1.5 block text-xs font-medium text-[#8492A6]">{t('dashboard.integrations.receiver_url', 'Order receiving URL')}</span>
-                          <div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[var(--ordium-canvas)] p-2" dir="ltr">
-                            <code className="min-w-0 flex-1 break-all text-xs text-[#7DD3FC]">{item.webhook_url}</code>
-                            <Button type="button" variant="ghost" size="sm" className="shrink-0 px-2" onClick={() => void copyText(item.webhook_url, `url-${item.id}`)} aria-label={t('dashboard.integrations.copy_url', 'Copy URL')}>
-                              {copied === `url-${item.id}` ? <CheckCircle2 aria-hidden="true" className="h-4 w-4 text-[var(--ordium-success)]" /> : <Copy aria-hidden="true" className="h-4 w-4" />}
-                            </Button>
-                          </div>
-                        </div>
-                        <p className="mt-3 text-xs text-[#8492A6]">
-                          {item.last_event_at
-                            ? `${t('dashboard.integrations.last_received', 'Last order received')}: ${new Date(item.last_event_at).toLocaleString(locale)}`
-                            : t('dashboard.integrations.never_received', 'No order has arrived through this connection yet.')}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap gap-2 lg:justify-end">
-                        {providerSigned && (
-                          <Button variant={awaitingSecret ? 'primary' : 'outline'} size="sm" onClick={() => openSecretDialog(item)} leftIcon={<KeyRound aria-hidden="true" className="h-4 w-4" />}>
-                            {awaitingSecret ? t('dashboard.integrations.add_secret', 'Add signing secret') : t('dashboard.integrations.replace_secret', 'Replace signing secret')}
-                          </Button>
-                        )}
-                        <Button variant="outline" size="sm" disabled={busyId === item.id} isLoading={busyId === item.id} onClick={() => void handleToggle(item)}>
-                          {item.is_active ? <PauseCircle aria-hidden="true" className="h-4 w-4" /> : <PlayCircle aria-hidden="true" className="h-4 w-4" />}
-                          {item.is_active ? t('dashboard.integrations.pause', 'Pause') : t('dashboard.integrations.resume', 'Resume')}
-                        </Button>
-                        <Button variant="danger" size="sm" disabled={busyId === item.id} onClick={() => setDeleteTarget(item)}>
-                          <Trash2 aria-hidden="true" className="h-4 w-4" />
-                          {t('dashboard.integrations.delete', 'Delete')}
-                        </Button>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-      </section>
+      </section>}
 
       <section className="dashboard-panel p-4 sm:p-6" aria-labelledby="integration-reqs-title">
         <div className="flex items-start gap-3">
@@ -500,7 +556,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ storeId }) =
               <p className="mt-2 text-xs leading-relaxed text-[#8492A6]">{t('dashboard.integrations.signing_hint', 'Sign the raw JSON body exactly as sent with HMAC-SHA256 and the secret shown once. Put the signature in X-ORDIUM-Signature and send event: order.created.')}</p>
             </div>
             <div className="flex items-start gap-3 rounded-xl border border-white/[0.08] bg-black/10 p-4">
-              <BookOpen aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#958AFF]" />
+              <BookOpen aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#7be3f2]" />
               <p className="text-sm leading-relaxed text-[#C1CCDA]">{t('dashboard.integrations.rest_alternative', 'Prefer a direct API call? Your server can send each order to POST https://api.ordium.dev/api/v1/orders with a store API key (see API keys and the developer docs) and receive the risk decision in the response.')}</p>
             </div>
           </div>
@@ -511,7 +567,9 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ storeId }) =
         isOpen={Boolean(createdConnection)}
         onClose={() => setCreatedConnection(null)}
         title={t('dashboard.integrations.created_title', 'Store connection created')}
-        description={createdConnection?.webhook_secret
+        description={createdConnection && URL_TOKEN_PLATFORMS.includes(createdConnection.platform)
+          ? t('dashboard.integrations.created_desc_url_key', 'Copy the receiving URL now and add it in your store platform. It contains the secret key and is not shown again after you close this window.')
+          : createdConnection?.webhook_secret
           ? t('dashboard.integrations.created_desc', 'Copy the receiving URL and the secret now. The secret is not shown again after you close this window.')
           : t('dashboard.integrations.created_desc_provider', 'Copy the receiving URL into your store platform. Then add the signing secret the platform gives you.')}
         maxWidth="xl"
@@ -521,15 +579,20 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ storeId }) =
             <div>
               <span className="mb-1.5 block text-xs font-medium text-[var(--ordium-muted)]">{t('dashboard.integrations.receiver_url', 'Order receiving URL')}</span>
               <div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[var(--ordium-canvas)] p-2" dir="ltr">
-                <code className="min-w-0 flex-1 break-all text-xs text-[#7DD3FC]">{createdConnection.webhook_url}</code>
+                <code className="min-w-0 flex-1 break-all text-xs text-[var(--ordium-signal)]">{createdConnection.webhook_url}</code>
                 <Button variant="ghost" size="sm" className="shrink-0 px-2" aria-label={t('dashboard.integrations.copy_url', 'Copy URL')} onClick={() => void copyText(createdConnection.webhook_url, 'created-url')}>
                   {copied === 'created-url' ? <CheckCircle2 aria-hidden="true" className="h-4 w-4" /> : <Copy aria-hidden="true" className="h-4 w-4" />}
                 </Button>
               </div>
             </div>
-            {createdConnection.webhook_secret ? (
+            {URL_TOKEN_PLATFORMS.includes(createdConnection.platform) && (
+              <div className="rounded-xl border border-[var(--ordium-warning)]/25 bg-[var(--ordium-warning)]/[0.06] p-3 text-sm leading-relaxed text-[var(--ordium-warning)]">
+                {t('dashboard.integrations.url_key_warning', 'Anyone with this URL can send orders to this store. Paste it only in your store platform and do not share it.')}
+              </div>
+            )}
+            {createdConnection.webhook_secret && !URL_TOKEN_PLATFORMS.includes(createdConnection.platform) ? (
               <div>
-                <div className="mb-3 rounded-xl border border-amber-400/25 bg-amber-400/[0.06] p-3 text-sm leading-relaxed text-amber-100">
+                <div className="mb-3 rounded-xl border border-[var(--ordium-warning)]/25 bg-[var(--ordium-warning)]/[0.06] p-3 text-sm leading-relaxed text-[var(--ordium-warning)]">
                   {t('dashboard.integrations.secret_warning', 'Keep the secret in your store webhook settings. Do not share it or put it in browser code. It will not be shown again.')}
                 </div>
                 <span className="mb-1.5 block text-xs font-medium text-[var(--ordium-muted)]">{t('dashboard.integrations.webhook_secret', 'Order signing secret')}</span>
@@ -551,7 +614,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({ storeId }) =
               </ol>
             )}
             <div className="flex flex-col-reverse gap-2 border-t border-white/[0.08] pt-4 sm:flex-row sm:justify-end">
-              {!createdConnection.webhook_secret && (
+              {!createdConnection.webhook_secret && !URL_TOKEN_PLATFORMS.includes(createdConnection.platform) && (
                 <Button variant="outline" onClick={() => openSecretDialog(createdConnection)} leftIcon={<KeyRound aria-hidden="true" className="h-4 w-4" />}>
                   {t('dashboard.integrations.add_secret_now', 'I have the secret, add it now')}
                 </Button>

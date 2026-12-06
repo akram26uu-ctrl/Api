@@ -4,6 +4,7 @@ Invariants: a held shipment (any non-null ``hold_reason``) is never dispatched,
 and the carrier call is idempotent on the shipment id, so a retry after a crash
 returns the same tracking number.
 """
+import re
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Callable
@@ -12,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.algeria_geo import resolve_wilaya
+from app.models.merchant import Merchant
 from app.models.carrier_account import CarrierAccount
 from app.models.carrier_warehouse import CarrierWarehouse
 from app.models.order import Order
@@ -21,9 +23,12 @@ from app.services.carrier_account_service import CarrierAccountService
 from app.services.carriers.base import (
     CarrierError, CarrierUnavailable, CarrierValidationError, Recipient, ShipmentLine, ShipmentRequest,
 )
+from app.services.inventory_service import InventoryService
 from app.services.shipping_service import ShippingService
 from app.services.shipping_settings_service import ShippingSettingsService
 from app.services.webhook_service import WebhookService
+
+from app.services.ai_review.service import awaiting_verdict_condition
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +74,9 @@ class DispatchService:
                 select(Shipment)
                 .where(Shipment.status == "pending_dispatch", Shipment.hold_reason.is_(None),
                        Shipment.next_attempt_at <= now, Shipment.store_id.not_in(manual_stores),
-                       Shipment.id.not_in(seen))
+                       Shipment.id.not_in(seen),
+                       # The final (AI) decision is still expected: do not ship yet.
+                       ~awaiting_verdict_condition(now))
                 .order_by(Shipment.next_attempt_at)
                 .limit(1)
                 .with_for_update(skip_locked=True)
@@ -122,6 +129,13 @@ class DispatchService:
             if shipment.hold_reason is not None:
                 self.db.flush()
                 return "held"
+        from app.services.entitlements import shipping_allowed
+        if not shipping_allowed(self.db.get(Merchant, shipment.merchant_id), shipment.environment):
+            # Queued before the plan ended: wait in the pending queue until an upgrade.
+            shipment.hold_reason = "plan_no_shipping"
+            shipment.next_attempt_at = None
+            self.db.flush()
+            return "held"
         account, error = self._account(shipment, order)
         if account is None:
             return self._fail(shipment, error or "no_carrier_route")
@@ -179,6 +193,28 @@ class DispatchService:
             return None, "reroute_no_stock"
         return primary, None
 
+    def _carrier_refs(self, shipment: Shipment, order: Order) -> dict[str, str]:
+        """{normalized SKU: product code at the shipment's carrier} for the order's linked products."""
+        if shipment.carrier_account_id is None or order.store_id is None:
+            return {}
+        from app.models.product import ProductCarrierLink
+        products = InventoryService(self.db)._products_by_sku(order.store_id)
+        ids = {p.id: key for key, p in products.items()}
+        if not ids:
+            return {}
+        return {ids[link.product_id]: link.external_product_id for link in self.db.query(ProductCarrierLink).filter(
+            ProductCarrierLink.carrier_account_id == shipment.carrier_account_id,
+            ProductCarrierLink.product_id.in_(list(ids)))}
+
+    @staticmethod
+    def _carrier_address(order: Order, address) -> str:
+        """Full address line for the carrier. Sanitised here only; the stored text is untouched."""
+        text = " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", order.address_text or "").split())
+        if not text:
+            return address.normalized_address
+        parts = [text] + [p for p in (address.commune, address.wilaya) if p]
+        return ", ".join(parts)
+
     def _request(self, shipment: Shipment, order: Order) -> ShipmentRequest:
         phone = order.phone_identifier.phone if order.phone_identifier is not None else None
         address = order.address_identifier
@@ -186,6 +222,7 @@ class DispatchService:
             raise CarrierValidationError("Order has no phone number")
         if address is None or not (address.normalized_address or "").strip():
             raise CarrierValidationError("Order has no delivery address")
+        refs = self._carrier_refs(shipment, order)
         warehouse_external_id = None
         if shipment.fulfillment == "carrier" and shipment.warehouse_id is not None:
             warehouse = self.db.get(CarrierWarehouse, shipment.warehouse_id)
@@ -194,11 +231,13 @@ class DispatchService:
             idempotency_key=shipment.idempotency_key,
             recipient=Recipient(first_name=order.first_name, last_name=order.last_name, phone=phone,
                                 wilaya=address.wilaya or "", commune=address.commune or "",
-                                address=address.normalized_address),
+                                address=self._carrier_address(order, address)),
             delivery_type=order.delivery_type or shipment.delivery_type,
             stop_desk_id=order.stop_desk_id,
             cod_amount=order.total_amount,
-            lines=[ShipmentLine(sku=i.sku or "", name=i.product_name, quantity=int(i.quantity)) for i in order.items],
+            lines=[ShipmentLine(sku=i.sku or "", name=i.product_name, quantity=int(i.quantity),
+                                carrier_ref=refs.get(InventoryService.normalize_sku(i.sku) or ""))
+                   for i in order.items],
             warehouse_external_id=warehouse_external_id,
         )
 

@@ -173,6 +173,13 @@ def _normalize_order(payload: dict, external_order_id: str) -> OrderCreate:
         postal = address.get("zip") or address.get("postcode") or address.get("postal_code") or address.get("zipCode")
         postal_code = resolve_wilaya(str(postal)) if postal and str(postal).strip().isdigit() and len(str(postal).strip()) == 5 else None
         province = wilaya_name(postal_code) if postal_code else city
+    if not city and province:
+        # Many landing-page checkouts ask for the wilaya only. Rejecting the order lost a real
+        # sale; the wilaya's chief town is a deliverable commune and the confirmation call
+        # (or the carrier's stop desk) settles the exact place.
+        from app.core.algeria_geo import resolve_wilaya, wilaya_name
+        code = resolve_wilaya(str(province))
+        city = wilaya_name(code) if code else str(province)
     street = (
         address.get("address1") or address.get("address_1") or address.get("address")
         or address.get("street") or address.get("address_line1")
@@ -269,6 +276,10 @@ def _ingest(payload: dict, merchant_id: UUID, store_id: UUID, event_id: str):
         ).first()
         if registered_store is None:
             raise HTTPException(403, "Mapped ORDIUM store is inactive or does not belong to the mapped merchant")
+        from app.models.enums import MerchantStatus
+        from app.models.merchant import Merchant
+        if db.query(Merchant.status).filter(Merchant.id == merchant_id).scalar() == MerchantStatus.SUSPENDED:
+            raise HTTPException(403, "Merchant account is suspended")
         try:
             result = OrderService(db).create_order(
                 merchant_id=merchant_id,
@@ -280,6 +291,8 @@ def _ingest(payload: dict, merchant_id: UUID, store_id: UUID, event_id: str):
                 device_fingerprint=None,
                 ip_address=normalized.customer_ip,
                 user_agent="ORDIUM store integration",
+                # Event IDs start with the platform ("ayor:...", "shopify:..."): the order's source.
+                source=event_id.split(":", 1)[0] or "integration",
             )
             return {"accepted": True, "order_id": result.response_body.get("order_id"), "replayed": result.replayed}
         except ValueError as exc:

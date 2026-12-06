@@ -1,9 +1,9 @@
 from dataclasses import dataclass
 from datetime import timedelta
 
-from app.core.algeria_geo import location_mismatch
+from app.core.algeria_geo import location_mismatch, remote_wilaya, verify_location, wilaya_name
 from app.core.order_quality import identity_quality_issues, phone_issues
-from app.core.risk_config import SHARED_IP_WINDOW_DAYS, is_mobile_network
+from app.core.risk_config import GLOBAL_IP_WINDOW_DAYS, SHARED_IP_WINDOW_DAYS, is_mobile_network
 from app.models.enums import RiskEventType
 from app.models.order import Order
 from app.models.risk_event import RiskEvent
@@ -23,9 +23,14 @@ class RiskRules:
         self,
         order_repository: OrderRepository,
         profile: RiskProfile,
+        look_ahead: bool = False,
     ):
         self.order_repository = order_repository
         self.profile = profile
+        # Set when an *earlier* order is scored again because later orders
+        # arrived: time windows then also look at what followed it.
+        self.look_ahead = look_ahead
+        self._global_counts: dict = {}
 
     # Merchant-wide frequency is only suspicious relative to the merchant's own
     # normal traffic at the same time of day over the previous 7 days.
@@ -71,6 +76,20 @@ class RiskRules:
             ),
         )
 
+    def _windowed(self, count, order: Order, window: timedelta, **filters) -> int:
+        """``count`` over the window that ends at the order.
+
+        With ``look_ahead`` the window that *starts* at the order is counted
+        too and the larger wins: the first order of a burst is as much part of
+        it as the last. The two are never added together, so the rule keeps
+        its meaning ("N orders within W") instead of silently becoming 2W.
+        """
+        at = order.created_at
+        before = count(since=at - window, until=at if self.look_ahead else None, **filters)
+        if not self.look_ahead:
+            return before
+        return max(before, count(since=at, until=at + window, **filters))
+
     @staticmethod
     def _self_count(identifier) -> int:
         """Distinct-entity counts are "other entities + the current one", so
@@ -81,28 +100,40 @@ class RiskRules:
         self,
         order: Order,
     ) -> RiskRuleResult:
-        if order.customer_id is None:
+        if order.customer_id is None and order.phone_identifier_id is None:
             return RiskRuleResult(score=0)
 
-        previous_orders, total_orders, cancelled_orders = (
-            self.order_repository.customer_outcome_counts(
+        def history(customer_id, phone_identifier_id):
+            previous, finalized, bad = self.order_repository.customer_outcome_counts(
                 merchant_id=order.merchant_id,
                 environment=order.environment,
-                customer_id=order.customer_id,
+                customer_id=customer_id,
+                phone_identifier_id=phone_identifier_id,
                 exclude_order_id=order.id,
             )
-        )
+            fires = (
+                finalized >= self.profile.high_cancel_rate_min_orders
+                and bad / finalized >= self.profile.high_cancel_rate_threshold
+            )
+            return fires, previous, finalized, bad
 
-        if total_orders < self.profile.high_cancel_rate_min_orders:
+        # The customer's own record first. If it is clean, look at everything
+        # placed on the same phone: typing a new name on a number that keeps
+        # refusing deliveries must not reset the rate. That weaker, phone-only
+        # evidence is labelled so trust and combined signals can tell it apart.
+        history_scope = "customer"
+        fires, previous_orders, total_orders, cancelled_orders = (
+            history(order.customer_id, None) if order.customer_id is not None else (False, 0, 0, 0)
+        )
+        if not fires and order.phone_identifier_id is not None:
+            history_scope = "phone"
+            fires, previous_orders, total_orders, cancelled_orders = history(
+                order.customer_id, order.phone_identifier_id,
+            )
+        if not fires:
             return RiskRuleResult(score=0)
 
         cancellation_rate = cancelled_orders / total_orders
-
-        if (
-            cancellation_rate
-            < self.profile.high_cancel_rate_threshold
-        ):
-            return RiskRuleResult(score=0)
 
         event = RiskEvent(
             event_type=RiskEventType.HIGH_CANCEL_RATE,
@@ -113,6 +144,7 @@ class RiskRules:
                 "cancelled_orders": cancelled_orders,
                 "cancellation_rate": cancellation_rate,
                 "threshold": self.profile.high_cancel_rate_threshold,
+                "history_scope": history_scope,
             },
         )
 
@@ -381,31 +413,22 @@ class RiskRules:
         ):
             return RiskRuleResult(score=0)
 
-        previous_customer_orders = (
-            self.order_repository.count_customer_orders(
-                merchant_id=order.merchant_id,
-                environment=order.environment,
-                customer_id=order.customer_id,
-                exclude_order_id=order.id,
-            )
-        )
-
-        if (
-            previous_customer_orders
-            < self.profile.new_device_customer_min_orders
-        ):
-            return RiskRuleResult(score=0)
-
-        previous_orders_on_device = (
-            self.order_repository
-            .count_customer_orders_with_device(
+        previous_customer_orders, orders_with_device, previous_orders_on_device = (
+            self.order_repository.customer_device_history(
                 merchant_id=order.merchant_id,
                 environment=order.environment,
                 customer_id=order.customer_id,
                 device_identifier_id=order.device_identifier_id,
                 exclude_order_id=order.id,
+                before=order.created_at,
             )
         )
+
+        # "New" needs a known old device: history that never carried a
+        # fingerprint (store integrations, API calls without one) says nothing
+        # about which device this buyer normally uses.
+        if orders_with_device < self.profile.new_device_customer_min_orders:
+            return RiskRuleResult(score=0)
 
         if previous_orders_on_device > 0:
             return RiskRuleResult(score=0)
@@ -416,6 +439,7 @@ class RiskRules:
             event_data={
                 "customer_previous_orders": previous_customer_orders,
                 "customer_device_orders": previous_orders_on_device,
+                "customer_orders_with_known_device": orders_with_device,
                 "minimum_customer_orders": (
                     self.profile.new_device_customer_min_orders
                 ),
@@ -440,16 +464,15 @@ class RiskRules:
         if is_mobile_network(network_result):
             return RiskRuleResult(score=0)
 
-        customer_count = (
-            self.order_repository
-            .count_distinct_customers_for_ip(
-                merchant_id=order.merchant_id,
-                environment=order.environment,
-                ip_address=order.ip_address,
-                exclude_order_id=order.id,
-                exclude_customer_id=order.customer_id,
-                since=order.created_at - timedelta(days=SHARED_IP_WINDOW_DAYS),
-            )
+        customer_count = self._windowed(
+            self.order_repository.count_distinct_customers_for_ip,
+            order,
+            timedelta(days=SHARED_IP_WINDOW_DAYS),
+            merchant_id=order.merchant_id,
+            environment=order.environment,
+            ip_address=order.ip_address,
+            exclude_order_id=order.id,
+            exclude_customer_id=order.customer_id,
         ) + self._self_count(order.customer_id)
 
         if (
@@ -482,22 +505,14 @@ class RiskRules:
         if not order.ip_address:
             return RiskRuleResult(score=0)
 
-        window_start = (
-            order.created_at
-            - timedelta(
-                minutes=self.profile.high_ip_frequency_window_minutes,
-            )
-        )
-
-        order_count = (
-            self.order_repository
-            .count_orders_for_ip_since(
-                merchant_id=order.merchant_id,
-                environment=order.environment,
-                ip_address=order.ip_address,
-                since=window_start,
-                exclude_order_id=order.id,
-            )
+        order_count = self._windowed(
+            self.order_repository.count_orders_for_ip_since,
+            order,
+            timedelta(minutes=self.profile.high_ip_frequency_window_minutes),
+            merchant_id=order.merchant_id,
+            environment=order.environment,
+            ip_address=order.ip_address,
+            exclude_order_id=order.id,
         )
 
         if (
@@ -527,7 +542,7 @@ class RiskRules:
         self,
         order: Order,
     ) -> RiskRuleResult:
-        if order.phone_identifier_id is None or order.address_identifier_id is None:
+        if order.phone_identifier_id is None:
             return RiskRuleResult(score=0)
 
         window_start = order.created_at - timedelta(
@@ -563,21 +578,23 @@ class RiskRules:
         if not order.ip_address:
             return RiskRuleResult(score=0)
 
-        window_start = order.created_at - timedelta(
-            minutes=self.profile.burst_ip_window_minutes
-        )
-        distinct_customers = self.order_repository.count_distinct_customers_for_ip(
+        window = timedelta(minutes=self.profile.burst_ip_window_minutes)
+        distinct_customers = self._windowed(
+            self.order_repository.count_distinct_customers_for_ip,
+            order,
+            window,
             merchant_id=order.merchant_id,
             environment=order.environment,
             ip_address=order.ip_address,
-            since=window_start,
             exclude_order_id=order.id,
             exclude_customer_id=order.customer_id,
         ) + self._self_count(order.customer_id)
-        distinct_phones = self.order_repository.count_distinct_phones_for_ip_since(
+        distinct_phones = self._windowed(
+            self.order_repository.count_distinct_phones_for_ip_since,
+            order,
+            window,
             merchant_id=order.merchant_id,
             ip_address=order.ip_address,
-            since=window_start,
             environment=order.environment,
             exclude_order_id=order.id,
             exclude_phone_identifier_id=order.phone_identifier_id,
@@ -605,10 +622,12 @@ class RiskRules:
     def evaluate_customer_velocity(self, order: Order) -> RiskRuleResult:
         if order.customer_id is None:
             return RiskRuleResult(score=0)
-        window_start = order.created_at - timedelta(minutes=self.profile.customer_velocity_window_minutes)
-        count = self.order_repository.count_customer_orders_since(
+        count = self._windowed(
+            self.order_repository.count_customer_orders_since,
+            order,
+            timedelta(minutes=self.profile.customer_velocity_window_minutes),
             merchant_id=order.merchant_id, customer_id=order.customer_id,
-            since=window_start, exclude_order_id=order.id, environment=order.environment,
+            exclude_order_id=order.id, environment=order.environment,
         )
         if count < self.profile.customer_velocity_count:
             return RiskRuleResult(score=0)
@@ -624,10 +643,12 @@ class RiskRules:
     def evaluate_phone_velocity(self, order: Order) -> RiskRuleResult:
         if order.phone_identifier_id is None:
             return RiskRuleResult(score=0)
-        window_start = order.created_at - timedelta(minutes=self.profile.phone_velocity_window_minutes)
-        count = self.order_repository.count_phone_orders_since(
+        count = self._windowed(
+            self.order_repository.count_phone_orders_since,
+            order,
+            timedelta(minutes=self.profile.phone_velocity_window_minutes),
             merchant_id=order.merchant_id, phone_identifier_id=order.phone_identifier_id,
-            since=window_start, exclude_order_id=order.id, environment=order.environment,
+            exclude_order_id=order.id, environment=order.environment,
         )
         if count < self.profile.phone_velocity_count:
             return RiskRuleResult(score=0)
@@ -643,10 +664,12 @@ class RiskRules:
     def evaluate_device_velocity(self, order: Order) -> RiskRuleResult:
         if order.device_identifier_id is None:
             return RiskRuleResult(score=0)
-        window_start = order.created_at - timedelta(minutes=self.profile.device_velocity_window_minutes)
-        count = self.order_repository.count_device_orders_since(
+        count = self._windowed(
+            self.order_repository.count_device_orders_since,
+            order,
+            timedelta(minutes=self.profile.device_velocity_window_minutes),
             merchant_id=order.merchant_id, device_identifier_id=order.device_identifier_id,
-            since=window_start, exclude_order_id=order.id, environment=order.environment,
+            exclude_order_id=order.id, environment=order.environment,
         )
         if count < self.profile.device_velocity_count:
             return RiskRuleResult(score=0)
@@ -736,25 +759,31 @@ class RiskRules:
         )
 
 
-    def evaluate_global_phone_reputation(self, order: Order) -> RiskRuleResult:
-        if order.phone_identifier_id is None or order.environment != "live":
+    def _global_reputation(
+        self,
+        order: Order,
+        *,
+        column,
+        value,
+        event_type: RiskEventType,
+        min_orders: int,
+        min_merchants: int,
+        bad_rate_threshold: float,
+        score: int,
+        since=None,
+    ) -> RiskRuleResult:
+        total, merchants, bad, bad_merchants, _ = self._global(order, column, value, since)
+        if total < min_orders or merchants < min_merchants:
             return RiskRuleResult(score=0)
-        total = self.order_repository.count_global_evaluated_orders_for_phone(order.phone_identifier_id, exclude_order_id=order.id)
-        merchants = self.order_repository.count_global_merchants_for_phone(order.phone_identifier_id, exclude_order_id=order.id)
-        if total < self.profile.global_phone_min_orders or merchants < self.profile.global_phone_min_merchants:
-            return RiskRuleResult(score=0)
-        bad = self.order_repository.count_global_bad_orders_for_phone(order.phone_identifier_id, exclude_order_id=order.id)
-        bad_merchants = self.order_repository.count_global_bad_merchants_for_phone(order.phone_identifier_id, exclude_order_id=order.id)
         if bad_merchants < self.profile.global_reputation_min_bad_merchants:
             return RiskRuleResult(score=0)
-        bad_rate = bad / total if total else 0.0
-        if bad_rate < self.profile.global_phone_bad_rate_threshold:
+        if bad / total < bad_rate_threshold:
             return RiskRuleResult(score=0)
         return RiskRuleResult(
-            score=self.profile.global_phone_score,
+            score=score,
             event=RiskEvent(
-                event_type=RiskEventType.GLOBAL_PHONE_REPUTATION,
-                score_impact=self.profile.global_phone_score,
+                event_type=event_type,
+                score_impact=score,
                 event_data={
                     "scope": "global",
                     "signal_strength": "high",
@@ -763,31 +792,145 @@ class RiskRules:
             ),
         )
 
+    def _global(self, order: Order, column, value, since=None) -> tuple[int, int, int, int, int]:
+        """Cross-merchant counts, read once per identifier and order."""
+        key = (column.key, value, since)
+        if key not in self._global_counts:
+            self._global_counts[key] = self.order_repository.global_reputation_counts(
+                column, value, exclude_order_id=order.id, since=since,
+            )
+        return self._global_counts[key]
+
+    # A phone that reliably accepts its deliveries at several merchants is a
+    # real buyer even on its first order here.
+    GLOBAL_TRUST_MIN_ORDERS = 5
+    GLOBAL_TRUST_MIN_MERCHANTS = 2
+    GLOBAL_TRUST_MAX_BAD_RATE = 0.10
+    GLOBAL_TRUST_SCORE = -10
+
+    def evaluate_global_phone_trust(self, order: Order) -> RiskRuleResult:
+        if order.phone_identifier_id is None or order.environment != "live":
+            return RiskRuleResult(score=0)
+        total, _, bad, _, good_merchants = self._global(order, Order.phone_identifier_id, order.phone_identifier_id)
+        if total < self.GLOBAL_TRUST_MIN_ORDERS or good_merchants < self.GLOBAL_TRUST_MIN_MERCHANTS:
+            return RiskRuleResult(score=0)
+        if bad / total > self.GLOBAL_TRUST_MAX_BAD_RATE:
+            return RiskRuleResult(score=0)
+        return RiskRuleResult(
+            score=self.GLOBAL_TRUST_SCORE,
+            event=RiskEvent(
+                event_type=RiskEventType.GLOBAL_PHONE_TRUST,
+                score_impact=self.GLOBAL_TRUST_SCORE,
+                event_data={
+                    "scope": "global",
+                    "evidence": "cross_merchant_deliveries",
+                    "minimum_orders": self.GLOBAL_TRUST_MIN_ORDERS,
+                    "minimum_merchants": self.GLOBAL_TRUST_MIN_MERCHANTS,
+                },
+            ),
+        )
+
+    # Ignoring one confirmation request happens; ignoring them repeatedly,
+    # and more often than answering, is how unreachable/fake numbers look.
+    UNANSWERED_MIN_ORDERS = 2
+
+    def evaluate_unanswered_confirmations(self, order: Order) -> RiskRuleResult:
+        if order.phone_identifier_id is None:
+            return RiskRuleResult(score=0)
+        unanswered, answered = self.order_repository.phone_confirmation_history(
+            merchant_id=order.merchant_id,
+            environment=order.environment,
+            phone_identifier_id=order.phone_identifier_id,
+            exclude_order_id=order.id,
+        )
+        if unanswered < self.UNANSWERED_MIN_ORDERS or unanswered <= answered:
+            return RiskRuleResult(score=0)
+        score = self.profile.unanswered_confirmation_score
+        return RiskRuleResult(
+            score=score,
+            event=RiskEvent(
+                event_type=RiskEventType.UNANSWERED_CONFIRMATIONS,
+                score_impact=score,
+                event_data={
+                    "unanswered_orders": unanswered,
+                    "answered_orders": answered,
+                    "minimum_unanswered": self.UNANSWERED_MIN_ORDERS,
+                },
+            ),
+        )
+
+    def evaluate_address_verification(self, order: Order) -> RiskRuleResult:
+        """Wilaya or commune that exists nowhere in the official list. A known
+        commune filed under the wrong wilaya is ADDRESS_LOCATION_MISMATCH's
+        job; a near-miss spelling or a commune name with extra words is
+        accepted as that commune."""
+        address = order.address_identifier
+        if address is None:
+            return RiskRuleResult(score=0)
+        check = verify_location(address.wilaya, address.commune)
+        if check["level"] == "none":
+            issue = "unknown_wilaya"
+        elif check["commune_match"] == "unknown":
+            issue = "unknown_commune"
+        else:
+            return RiskRuleResult(score=0)
+        score = self.profile.unverified_address_score
+        return RiskRuleResult(
+            score=score,
+            event=RiskEvent(
+                event_type=RiskEventType.ADDRESS_UNVERIFIED,
+                score_impact=score,
+                event_data={
+                    "issue": issue, "level": check["level"],
+                    "wilaya": address.wilaya, "commune": address.commune,
+                    "wilaya_code": check["wilaya_code"],
+                },
+            ),
+        )
+
+    def evaluate_remote_wilaya(self, order: Order) -> RiskRuleResult:
+        address = order.address_identifier
+        if address is None:
+            return RiskRuleResult(score=0)
+        code = remote_wilaya(address.wilaya)
+        if code is None:
+            return RiskRuleResult(score=0)
+        score = self.profile.remote_wilaya_score
+        return RiskRuleResult(
+            score=score,
+            event=RiskEvent(
+                event_type=RiskEventType.REMOTE_DELIVERY_ZONE,
+                score_impact=score,
+                event_data={"wilaya_code": code, "wilaya": wilaya_name(code) or address.wilaya},
+            ),
+        )
+
+    def evaluate_global_phone_reputation(self, order: Order) -> RiskRuleResult:
+        if order.phone_identifier_id is None or order.environment != "live":
+            return RiskRuleResult(score=0)
+        return self._global_reputation(
+            order,
+            column=Order.phone_identifier_id,
+            value=order.phone_identifier_id,
+            event_type=RiskEventType.GLOBAL_PHONE_REPUTATION,
+            min_orders=self.profile.global_phone_min_orders,
+            min_merchants=self.profile.global_phone_min_merchants,
+            bad_rate_threshold=self.profile.global_phone_bad_rate_threshold,
+            score=self.profile.global_phone_score,
+        )
+
     def evaluate_global_device_reputation(self, order: Order) -> RiskRuleResult:
         if order.device_identifier_id is None or order.environment != "live":
             return RiskRuleResult(score=0)
-        total = self.order_repository.count_global_evaluated_orders_for_device(order.device_identifier_id, exclude_order_id=order.id)
-        merchants = self.order_repository.count_global_merchants_for_device(order.device_identifier_id, exclude_order_id=order.id)
-        if total < self.profile.global_device_min_orders or merchants < self.profile.global_device_min_merchants:
-            return RiskRuleResult(score=0)
-        bad = self.order_repository.count_global_bad_orders_for_device(order.device_identifier_id, exclude_order_id=order.id)
-        bad_merchants = self.order_repository.count_global_bad_merchants_for_device(order.device_identifier_id, exclude_order_id=order.id)
-        if bad_merchants < self.profile.global_reputation_min_bad_merchants:
-            return RiskRuleResult(score=0)
-        bad_rate = bad / total if total else 0.0
-        if bad_rate < self.profile.global_device_bad_rate_threshold:
-            return RiskRuleResult(score=0)
-        return RiskRuleResult(
+        return self._global_reputation(
+            order,
+            column=Order.device_identifier_id,
+            value=order.device_identifier_id,
+            event_type=RiskEventType.GLOBAL_DEVICE_REPUTATION,
+            min_orders=self.profile.global_device_min_orders,
+            min_merchants=self.profile.global_device_min_merchants,
+            bad_rate_threshold=self.profile.global_device_bad_rate_threshold,
             score=self.profile.global_device_score,
-            event=RiskEvent(
-                event_type=RiskEventType.GLOBAL_DEVICE_REPUTATION,
-                score_impact=self.profile.global_device_score,
-                event_data={
-                    "scope": "global",
-                    "signal_strength": "high",
-                    "evidence": "cross_merchant_reputation",
-                },
-            ),
         )
 
     def evaluate_global_ip_reputation(self, order: Order, network_result: NetworkIntelResult | None = None) -> RiskRuleResult:
@@ -797,28 +940,18 @@ class RiskRules:
         # its cross-merchant history is not this shopper's history.
         if is_mobile_network(network_result):
             return RiskRuleResult(score=0)
-        total = self.order_repository.count_global_evaluated_orders_for_ip(order.ip_address, exclude_order_id=order.id)
-        merchants = self.order_repository.count_global_merchants_for_ip(order.ip_address, exclude_order_id=order.id)
-        if total < self.profile.global_ip_min_orders or merchants < self.profile.global_ip_min_merchants:
-            return RiskRuleResult(score=0)
-        bad = self.order_repository.count_global_bad_orders_for_ip(order.ip_address, exclude_order_id=order.id)
-        bad_merchants = self.order_repository.count_global_bad_merchants_for_ip(order.ip_address, exclude_order_id=order.id)
-        if bad_merchants < self.profile.global_reputation_min_bad_merchants:
-            return RiskRuleResult(score=0)
-        bad_rate = bad / total if total else 0.0
-        if bad_rate < self.profile.global_ip_bad_rate_threshold:
-            return RiskRuleResult(score=0)
-        return RiskRuleResult(
+        return self._global_reputation(
+            order,
+            column=Order.ip_address,
+            value=order.ip_address,
+            event_type=RiskEventType.GLOBAL_IP_REPUTATION,
+            min_orders=self.profile.global_ip_min_orders,
+            min_merchants=self.profile.global_ip_min_merchants,
+            bad_rate_threshold=self.profile.global_ip_bad_rate_threshold,
             score=self.profile.global_ip_score,
-            event=RiskEvent(
-                event_type=RiskEventType.GLOBAL_IP_REPUTATION,
-                score_impact=self.profile.global_ip_score,
-                event_data={
-                    "scope": "global",
-                    "signal_strength": "high",
-                    "evidence": "cross_merchant_reputation",
-                },
-            ),
+            # Addresses are reassigned: only recent history describes whoever
+            # holds this IP today.
+            since=order.created_at - timedelta(days=GLOBAL_IP_WINDOW_DAYS),
         )
 
     def evaluate_unusual_order_quantity(self, order: Order, business_context: dict | None) -> RiskRuleResult:
@@ -1026,7 +1159,7 @@ class RiskRules:
         business_context: dict | None = None,
         submitted_address: str | None = None,
     ) -> list[RiskRuleResult]:
-        return [
+        results = [
             self.evaluate_high_cancel_rate(order),
             self.evaluate_phone_reuse(order),
             self.evaluate_device_reuse(order),
@@ -1058,4 +1191,14 @@ class RiskRules:
             self.evaluate_identity_quality(order, submitted_address),
             self.evaluate_phone_pattern(order),
             self.evaluate_address_location(order),
+            self.evaluate_address_verification(order),
+            self.evaluate_remote_wilaya(order),
+            self.evaluate_unanswered_confirmations(order),
+            self.evaluate_global_phone_trust(order),
+        ]
+        # A weight of 0 is how a merchant turns a signal off. A disabled signal
+        # must not be reported, and must not feed combined signals either.
+        return [
+            RiskRuleResult(score=0) if result.event is not None and result.event.score_impact == 0 else result
+            for result in results
         ]

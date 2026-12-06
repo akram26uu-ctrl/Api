@@ -3,6 +3,7 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     Enum as SqlEnum,
@@ -13,6 +14,7 @@ from sqlalchemy import (
     Integer,
     String,
     UniqueConstraint,
+    false as sa_false,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -42,6 +44,7 @@ class Order(Base):
         ),
         Index("ix_orders_merchant_created_at", "merchant_id", "created_at"),
         Index("ix_orders_merchant_ip_created_at", "merchant_id", "ip_address", "created_at"),
+        Index("ix_orders_queue", "merchant_id", "environment", "queue_state", "callback_at"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -92,8 +95,22 @@ class Order(Base):
     source: Mapped[str] = mapped_column(String(50), nullable=False, default="api", index=True)
     delivery_type: Mapped[str] = mapped_column(String(20), nullable=False, default="home", server_default="home")
     stop_desk_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # The street exactly as the customer (or the agent) typed it; identity matching
+    # keeps using the normalized AddressIdentifier. NULL on orders created before this column.
+    address_text: Mapped[str | None] = mapped_column(String(500), nullable=True)
     identity_confidence: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     identity_match_reasons: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    queue_state: Mapped[str] = mapped_column(String(20), nullable=False, default="open", server_default="open")
+    callback_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    assigned_to: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    claimed_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    claimed_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Display name of the claim holder, for "being handled by …" (D12).
+    claimed_by_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    edited_after_scoring: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa_false())
+    pending_upsell: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), index=True
     )

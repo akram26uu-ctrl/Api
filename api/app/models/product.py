@@ -23,6 +23,9 @@ class Product(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     fulfillment: Mapped[str] = mapped_column(String(20), nullable=False, default="merchant")
     weight_grams: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Product type (a PRODUCT_CATEGORIES code). Used for order items that
+    # arrive without a category, so risk baselines are per product type.
+    category: Mapped[str | None] = mapped_column(String(50), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 

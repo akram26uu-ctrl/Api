@@ -27,7 +27,7 @@ export const ErrorPage: React.FC<ErrorPageProps> = ({ statusCode, onNavigate, em
 
   return (
     <Root className={`${embedded ? 'py-20' : 'min-h-screen'} bg-[#080B12] text-[#F8FAFC] flex items-center justify-center px-5 py-12 relative overflow-hidden`}>
-      <div aria-hidden="true" className="absolute -top-32 -start-20 w-96 h-96 rounded-full bg-[#6C5CE7]/10 blur-3xl pointer-events-none" />
+      <div aria-hidden="true" className="absolute -top-32 -start-20 w-96 h-96 rounded-full bg-[#22d3ee]/10 blur-3xl pointer-events-none" />
       <div aria-hidden="true" className="absolute -bottom-32 -end-20 w-96 h-96 rounded-full bg-[#22D3EE]/10 blur-3xl pointer-events-none" />
       <div className="ordium-auth-card relative w-full max-w-xl p-8 sm:p-12 text-center">
         <div aria-hidden="true" className="mx-auto mb-7 flex h-16 w-16 items-center justify-center rounded-2xl border border-[#22D3EE]/25 bg-[#22D3EE]/10">

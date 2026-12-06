@@ -119,7 +119,8 @@ def test_status_rank_ordering():
 def test_registry_refuses_sandbox_in_live():
     with pytest.raises(CarrierNotAvailable):
         registry.get_adapter("sandbox", CREDS, "live")
-    assert registry.available_carriers("live") == []
+    # Real couriers (the Ecotrack catalogue) are listed in live, the sandbox never is.
+    assert "sandbox" not in {item["code"] for item in registry.available_carriers("live")}
     assert registry.available_carriers("test")[0]["code"] == "sandbox"
     assert isinstance(registry.get_adapter("sandbox", CREDS, "test"), SandboxCarrier)
     with pytest.raises(CarrierNotAvailable):

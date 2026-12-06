@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 import re
 from app.utils.json import to_json_safe
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -26,13 +27,27 @@ from app.repositories.order_repository import OrderRepository
 from app.repositories.risk_assessment_repository import RiskAssessmentRepository
 from app.schemas.order import OrderCreate
 from app.services.identity_service import IdentityService
-from app.services.risk_service import RiskResult, RiskService
+from app.services.risk_service import Reassessment, RiskResult, RiskService
 from app.services.audit_service import AuditService
 from app.services.webhook_service import WebhookService
 from app.core.business_context import normalize_category
+from app.core.algeria_geo import verify_location
 from app.core.config import settings
+from app.core.risk_config import is_mobile_network
 from app.core.text import fold
 from app.services.usage_service import enforce_live_quota
+
+
+# Display names for Order.source in merchant-facing text.
+SOURCE_LABELS = {
+    "api": "the API",
+    "ayor": "Ayor",
+    "shopify": "Shopify",
+    "woocommerce": "WooCommerce",
+    "youcan": "YouCan",
+    "omniterra": "Omniterra",
+    "custom": "your store",
+}
 
 
 @dataclass
@@ -67,6 +82,7 @@ class OrderService:
         ip_address: str | None = None,
         user_agent: str | None = None,
         request_id: str | None = None,
+        source: str = "api",
     ) -> OrderCreationResult:
         environment = api_key.environment if api_key else "live"
         data_origin = "test" if environment == "test" else "real"
@@ -115,6 +131,13 @@ class OrderService:
         network_result = self.risk_service.lookup_network(ip_address)
 
         try:
+            self._lock_identifiers(
+                merchant_id, environment,
+                phone=data.phone, device=device_fingerprint,
+                # A mobile-carrier IP is shared by unrelated shoppers: not a link.
+                ip=None if is_mobile_network(network_result) else ip_address,
+                address=self._hash_address(self._normalize_address(data.address, data.commune, data.wilaya)),
+            )
             if idempotency_key is not None:
                 now = datetime.now(timezone.utc)
                 self.idempotency_repository.delete_expired_for_merchant(
@@ -178,21 +201,19 @@ class OrderService:
             if device_fingerprint:
                 device = self.device_repository.get_by_fingerprint(device_fingerprint)
                 if device is None:
-                    device = DeviceIdentifier(fingerprint=device_fingerprint)
-                    self.device_repository.create(device)
+                    device = self.device_repository.create(DeviceIdentifier(fingerprint=device_fingerprint))
                 device_identifier_id = device.id
 
             normalized_address = self._normalize_address(data.address, data.commune, data.wilaya)
             address_hash = self._hash_address(normalized_address)
             address = self.address_repository.get_by_hash(address_hash)
             if address is None:
-                address = AddressIdentifier(
+                address = self.address_repository.create(AddressIdentifier(
                     normalized_address=normalized_address,
                     wilaya=data.wilaya,
                     commune=data.commune,
                     address_hash=address_hash,
-                )
-                self.address_repository.create(address)
+                ))
 
             order = Order(
                 merchant_id=merchant_id,
@@ -202,6 +223,7 @@ class OrderService:
                 phone_identifier_id=identity.phone_identifier.id,
                 device_identifier_id=device_identifier_id,
                 address_identifier_id=address.id,
+                address_text=(data.address or "").strip()[:500] or None,
                 external_order_id=data.external_order_id,
                 environment=environment,
                 data_origin=data_origin,
@@ -214,7 +236,7 @@ class OrderService:
                 last_name=data.last_name,
                 ip_address=ip_address,
                 user_agent=user_agent,
-                source="api",
+                source=(source or "api")[:50],
                 identity_confidence=identity.confidence,
                 identity_match_reasons=list(identity.match_reasons),
             )
@@ -222,13 +244,19 @@ class OrderService:
                 self.order_repository.create(order)
                 self.db.flush()
                 if data.items:
+                    catalog = self._catalog_categories(store_id, data.items)
                     self.db.add_all([
                         OrderItem(
                             order_id=order.id,
                             product_name=item.product_name,
                             sku=item.sku,
                             product_category=item.product_category,
-                            product_category_normalized=normalize_category(item.product_category) if item.product_category else None,
+                            # The store did not send a category: use the product type
+                            # from the merchant's own catalogue (matched by SKU).
+                            product_category_normalized=(
+                                normalize_category(item.product_category) if item.product_category
+                                else catalog.get(item.sku or "")
+                            ),
                             quantity=item.quantity,
                             unit_price=item.unit_price,
                         )
@@ -244,33 +272,8 @@ class OrderService:
             )
             engine_decision = risk_result.decision
 
-            # Shadow mode: when enabled, the merchant observes rejections without
-            # being blocked. Downgrade REJECT to REVIEW before the response body,
-            # audit record, webhook payload, and notification are built so they all
-            # stay consistent. The mutated assessment decision is persisted by the
-            # final commit below.
             merchant = api_key.merchant if api_key is not None else self.db.get(Merchant, merchant_id)
-            if (
-                merchant is not None
-                and getattr(merchant, "is_shadow_mode_enabled", False)
-                and risk_result.decision is RiskDecision.REJECT
-            ):
-                risk_result.assessment.decision = RiskDecision.REVIEW
-                # Keep the engine's real decision for calibration and audit.
-                snapshot = risk_result.assessment.feature_snapshot
-                if snapshot is not None:
-                    snapshot.features = {
-                        **(snapshot.features or {}),
-                        "engine_decision": engine_decision.value,
-                        "shadow_mode": True,
-                    }
-                risk_result = RiskResult(
-                    score=risk_result.score,
-                    decision=RiskDecision.REVIEW,
-                    assessment=risk_result.assessment,
-                    events=risk_result.events,
-                    graph_summary=risk_result.graph_summary,
-                )
+            risk_result = self._apply_shadow_mode(merchant, risk_result)
 
             # Automatic WhatsApp confirmation: outbox row in this same transaction;
             # the dispatcher sends it only after the order commits.
@@ -285,10 +288,33 @@ class OrderService:
             except Exception:
                 logging.getLogger(__name__).exception("shipping hook failed for order %s", order.id)
 
+            # A burst only shows from its later orders: raise the earlier ones too.
+            # Never allowed to fail this order.
+            try:
+                with self.db.begin_nested():
+                    for reassessment in self.risk_service.reassess_related(order, risk_result):
+                        self.on_reassessed(reassessment, merchant, order)
+            except Exception:
+                logging.getLogger(__name__).exception("risk re-assessment failed after order %s", order.id)
+
+            # Language-model review: queued here, done by the worker after commit.
+            ai_review = None
+            try:
+                from app.services.ai_review import service as ai_review_service
+                from app.repositories.risk_profile_repository import RiskProfileRepository
+                with self.db.begin_nested():
+                    profile = RiskProfileRepository(self.db).get_by_merchant_id(merchant_id)
+                    ai_review = ai_review_service.enqueue_review(
+                        self.db, order, risk_result.assessment, getattr(profile, "ai_review_mode", None))
+            except Exception:
+                logging.getLogger(__name__).exception("queueing ai review failed for order %s", order.id)
+
             # Same summary the score was computed from.
             graph_summary = risk_result.graph_summary or {}
 
             response_body = to_json_safe(self._build_response_body(order, risk_result, graph_summary))
+            if ai_review is not None:
+                response_body["risk"]["ai_review"] = "pending"
             response_body["risk"]["engine_decision"] = engine_decision.value
             response_body["risk"]["shadow_mode"] = engine_decision is not risk_result.decision
 
@@ -337,6 +363,33 @@ class OrderService:
                         "score": risk_result.score,
                         "decision": risk_result.decision.value,
                         "signal_count": len(risk_result.events),
+                        "source": order.source,
+                    },
+                )
+            else:
+                # Accepted orders are not alerts, but the merchant still wants to see each new
+                # order arrive (one notification per order: review/reject already got one above).
+                origin = SOURCE_LABELS.get(order.source, order.source)
+                notify(
+                    self.db,
+                    merchant_id=merchant_id,
+                    store_id=store_id,
+                    environment=environment,
+                    kind="order.received",
+                    severity="info",
+                    title="New order received",
+                    message=(
+                        f"Order {order.external_order_id} from {origin}: "
+                        f"{order.total_amount} {order.currency}, risk score {risk_result.score}."
+                    ),
+                    resource_type="order",
+                    resource_id=order.id,
+                    metadata={
+                        "order_id": str(order.id),
+                        "external_order_id": order.external_order_id,
+                        "score": risk_result.score,
+                        "decision": risk_result.decision.value,
+                        "source": order.source,
                     },
                 )
             self.db.commit()
@@ -350,6 +403,167 @@ class OrderService:
         except Exception:
             self.db.rollback()
             raise
+
+    def _lock_identifiers(self, merchant_id: UUID, environment: str, **identifiers: str | None) -> None:
+        """Serialize orders that share a phone, device, IP or address.
+
+        Two such orders arriving at the same moment each ran in their own
+        transaction and could not see the other, so velocity, reuse and burst
+        signals missed exactly the fastest attacks. A transaction-scoped
+        advisory lock makes the second one wait for the first to commit.
+        Keys are taken in sorted order, so two orders can never deadlock.
+        """
+        if self.db.get_bind().dialect.name != "postgresql":
+            return
+        keys = sorted({
+            int.from_bytes(
+                hashlib.blake2b(f"{merchant_id}:{environment}:{kind}:{value}".encode("utf-8"), digest_size=8).digest(),
+                "big", signed=True,
+            )
+            for kind, value in identifiers.items() if value
+        })
+        for key in keys:
+            self.db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": key})
+
+    @staticmethod
+    def _apply_shadow_mode(merchant: Merchant | None, risk_result: RiskResult) -> RiskResult:
+        """Shadow mode: the merchant observes rejections without being blocked.
+        REJECT is downgraded to REVIEW before anything is built from the result;
+        the engine's real decision is kept in the snapshot for calibration."""
+        if (
+            merchant is None
+            or not getattr(merchant, "is_shadow_mode_enabled", False)
+            or risk_result.decision is not RiskDecision.REJECT
+        ):
+            return risk_result
+        risk_result.assessment.decision = RiskDecision.REVIEW
+        snapshot = risk_result.assessment.feature_snapshot
+        if snapshot is not None:
+            snapshot.features = {
+                **(snapshot.features or {}),
+                "engine_decision": RiskDecision.REJECT.value,
+                "shadow_mode": True,
+            }
+        return RiskResult(
+            score=risk_result.score,
+            decision=RiskDecision.REVIEW,
+            assessment=risk_result.assessment,
+            events=risk_result.events,
+            graph_summary=risk_result.graph_summary,
+        )
+
+    def on_reassessed(self, reassessment: Reassessment, merchant: Merchant | None, trigger: Order,
+                      reason: str = "order") -> None:
+        """Side effects of an open order's score being raised because of ``trigger``:
+        a later order of the same burst (``reason="order"``) or a linked order
+        that was refused/returned (``reason="outcome"``)."""
+        earlier = reassessment.order
+        engine_decision = reassessment.result.decision
+        result = self._apply_shadow_mode(merchant, reassessment.result)
+        previous_decision = reassessment.previous_decision
+        from app.services.ai_review.service import is_escalation
+        escalated = is_escalation(previous_decision, result.decision)
+
+        if escalated:
+            try:
+                from app.services.shipping_service import ShippingService
+                with self.db.begin_nested():
+                    ShippingService(self.db).on_escalation(earlier, merchant, result.decision)
+            except Exception:
+                logging.getLogger(__name__).exception("shipping hook failed for re-assessed order %s", earlier.id)
+            # The decision now calls for a confirmation the order did not get.
+            from app.models.whatsapp_message import WhatsAppMessage
+            from app.services.whatsapp_service import enqueue_for_order
+            already = self.db.query(WhatsAppMessage.id).filter(WhatsAppMessage.order_id == earlier.id, WhatsAppMessage.kind == "confirmation").first()
+            phone = earlier.phone_identifier.phone if earlier.phone_identifier is not None else None
+            if already is None and phone:
+                enqueue_for_order(self.db, earlier, merchant, result.decision, phone)
+
+        change = {
+            "previous_score": reassessment.previous_score,
+            "previous_decision": previous_decision.value,
+            "triggered_by_order_id": str(trigger.id),
+            "triggered_by_external_order_id": trigger.external_order_id,
+            "trigger": reason,
+        }
+        cause = {
+            "order": f"after order {trigger.external_order_id} arrived",
+            "outcome": f"after linked order {trigger.external_order_id} was refused or cancelled",
+            "ai": "by the AI review",
+        }[reason]
+        if reason != "ai":
+            # The rules changed their mind on new evidence: have the model look again.
+            try:
+                from app.services.ai_review import service as ai_review_service
+                from app.repositories.risk_profile_repository import RiskProfileRepository
+                with self.db.begin_nested():
+                    profile = RiskProfileRepository(self.db).get_by_merchant_id(earlier.merchant_id)
+                    ai_review_service.enqueue_review(
+                        self.db, earlier, result.assessment, getattr(profile, "ai_review_mode", None), requeue=True)
+            except Exception:
+                logging.getLogger(__name__).exception("re-queueing ai review failed for order %s", earlier.id)
+        self.audit_service.record(
+            action="order.risk_reassessed", resource_type="order", resource_id=earlier.id,
+            merchant_id=earlier.merchant_id, environment=earlier.environment,
+            metadata={**change, "score": result.score, "decision": result.decision.value,
+                      "engine_decision": engine_decision.value},
+        )
+        self.webhook_service.enqueue(
+            earlier.merchant_id, earlier.environment, "order.risk_assessed",
+            to_json_safe({
+                "order_id": str(earlier.id), "external_order_id": earlier.external_order_id,
+                "environment": earlier.environment,
+                "risk": {
+                    "assessment_id": str(result.assessment.id),
+                    "score": result.score,
+                    "decision": result.decision.value,
+                    "engine_decision": engine_decision.value,
+                    "shadow_mode": engine_decision is not result.decision,
+                    "model_version": result.assessment.model_version,
+                    "rules_version": result.assessment.rules_version,
+                    "reassessed": True,
+                    **change,
+                    "events": [
+                        {"event_type": e.event_type.value, "score_impact": e.score_impact, "event_data": e.event_data}
+                        for e in result.events
+                    ],
+                },
+            }),
+            store_id=earlier.store_id,
+        )
+        if escalated:
+            severity = "critical" if result.decision is RiskDecision.REJECT else "warning"
+            notify(
+                self.db,
+                merchant_id=earlier.merchant_id, store_id=earlier.store_id, environment=earlier.environment,
+                kind=f"order.risk.{result.decision.value}", severity=severity,
+                title="Open order now looks risky",
+                message=(
+                    f"Order {earlier.external_order_id} was re-scored from {reassessment.previous_score} to "
+                    f"{result.score} ({result.decision.value.upper()}) {cause}."
+                ),
+                resource_type="order", resource_id=earlier.id,
+                metadata={
+                    "order_id": str(earlier.id), "external_order_id": earlier.external_order_id,
+                    "score": result.score, "decision": result.decision.value,
+                    "signal_count": len(result.events), "source": earlier.source, "reassessed": True, **change,
+                },
+            )
+
+    def _catalog_categories(self, store_id: UUID, items) -> dict[str, str]:
+        """SKU (as sent) -> catalogue product category, only for items sent without one."""
+        wanted = [item.sku for item in items if not item.product_category and item.sku]
+        if not wanted:
+            return {}
+        from app.services.inventory_service import InventoryService
+        inventory = InventoryService(self.db)
+        by_sku = inventory._products_by_sku(store_id)
+        found: dict[str, str] = {}
+        for sku in wanted:
+            product = by_sku.get(inventory.normalize_sku(sku) or "")
+            if product is not None and product.category:
+                found[sku] = product.category
+        return found
 
     def _replay_or_reject(
         self,
@@ -373,6 +587,10 @@ class OrderService:
         if assessment is None:
             raise ValueError("Idempotent risk assessment is unavailable")
 
+        # response_body is what the first call returned. If a later order has
+        # since raised this order's score, the replay still returns the original
+        # answer (that is what idempotency promises); the merchant learns of the
+        # change through the order.risk_assessed webhook and the orders API.
         return OrderCreationResult(
             order=order,
             risk_result=RiskResult(
@@ -405,6 +623,10 @@ class OrderService:
                     "identity_cluster_size": (graph_summary or {}).get("identity_cluster_size", 0),
                     "identity_confidence": order.identity_confidence,
                     "identity_match_reasons": order.identity_match_reasons,
+                    "address_verification": (
+                        verify_location(order.address_identifier.wilaya, order.address_identifier.commune)
+                        if order.address_identifier is not None else None
+                    ),
                     "business_context": {
                         "merchant_category": normalize_category(order.merchant.primary_business_category if order.merchant else None),
                         "item_count": len(order.items),

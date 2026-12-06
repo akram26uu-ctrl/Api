@@ -5,9 +5,9 @@
  */
 
 import React, { createContext, useContext, useState, useEffect, ReactNode, useMemo } from 'react';
-import en from './en.json';
+// Arabic is the default and ships in the main bundle. English and French
+// (~300 KB together) load on demand so first-time visitors don't download them.
 import ar from './ar.json';
-import fr from './fr.json';
 
 export type Language = 'en' | 'ar' | 'fr';
 
@@ -24,11 +24,16 @@ export const SUPPORTED_LANGUAGES: LanguageInfo[] = [
   { code: 'fr', label: 'French', nativeLabel: 'Français', dir: 'ltr' }
 ];
 
-const TRANSLATIONS: Record<Language, any> = {
-  en,
-  ar,
-  fr
+const TRANSLATIONS: Partial<Record<Language, any>> = { ar };
+const LOADERS: Record<Exclude<Language, 'ar'>, () => Promise<{ default: any }>> = {
+  en: () => import('./en.json'),
+  fr: () => import('./fr.json'),
 };
+
+function loadDictionary(lang: Language): Promise<void> {
+  if (TRANSLATIONS[lang]) return Promise.resolve();
+  return LOADERS[lang as Exclude<Language, 'ar'>]().then(mod => { TRANSLATIONS[lang] = mod.default; });
+}
 
 interface LanguageContextType {
   language: Language;
@@ -58,6 +63,18 @@ export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }
     return 'ar';
   });
 
+  // A saved English/French preference renders once its dictionary arrives,
+  // instead of flashing Arabic text first.
+  const [ready, setReady] = useState(() => Boolean(TRANSLATIONS[language]));
+  useEffect(() => {
+    if (TRANSLATIONS[language]) { setReady(true); return; }
+    let active = true;
+    loadDictionary(language)
+      .catch(() => { if (active) setLanguageState('ar'); })
+      .finally(() => { if (active) setReady(true); });
+    return () => { active = false; };
+  }, [language]);
+
   const isRTL = language === 'ar';
   const dir = isRTL ? 'rtl' : 'ltr';
 
@@ -81,7 +98,8 @@ export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }
   }, [language, dir, isRTL]);
 
   const setLanguage = (newLang: Language) => {
-    setLanguageState(newLang);
+    // Switch only after the dictionary is loaded so the page never shows raw keys.
+    loadDictionary(newLang).then(() => setLanguageState(newLang)).catch(() => { /* keep current language */ });
   };
 
   /**
@@ -107,7 +125,7 @@ export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }
       }
 
       // Fallback to English dictionary
-      if (language !== 'en') {
+      if (language !== 'en' && TRANSLATIONS.en) {
         let fallbackVal: any = TRANSLATIONS.en;
         for (const segment of segments) {
           if (fallbackVal && typeof fallbackVal === 'object' && segment in fallbackVal) {
@@ -129,7 +147,7 @@ export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }
 
   return (
     <LanguageContext.Provider value={{ language, setLanguage, dir, isRTL, t }}>
-      {children}
+      {ready ? children : null}
     </LanguageContext.Provider>
   );
 };

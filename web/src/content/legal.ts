@@ -10,7 +10,7 @@ import type { Language } from '../i18n/LanguageContext';
 export const LEGAL_META = {
   operator: 'ORDIUM',
   contactEmail: 'hello@ordium.dev',
-  effectiveDate: '2026-11-04',
+  effectiveDate: '2026-11-24',
 };
 
 export type LegalDocId = 'terms' | 'privacy';
@@ -36,12 +36,12 @@ const terms: Record<Language, LegalDoc> = {
     sections: [
       { heading: '1. الخدمة', paragraphs: [
         'تقيّم ORDIUM مخاطر الطلبات الواردة إلى متجرك (طلبات وهمية أو احتيالية) وتعطي لكل طلب قراراً مقترحاً: قبول أو مراجعة أو رفض، مع الإشارات التي أدت إليه. وتتيح تأكيد الطلب مع الزبون عبر واتساب أو الهاتف وتسجيل نتيجته.',
-        'الخدمة حالياً في مرحلة تجريبية (Beta). قد تتغير الميزات أو تتوقف، وقد تحدث أعطال.',
+        'نطوّر الخدمة باستمرار، فقد تتغير بعض الميزات مع الوقت. ما تتضمنه كل خطة موضح في صفحة الأسعار وفي لوحة التحكم.',
       ] },
       { heading: '2. الحساب', items: [
         'يجب أن تقدم معلومات صحيحة وأن تكون مخوّلاً بتمثيل المتجر.',
         'أنت مسؤول عن سرية كلمة المرور ومفاتيح API وعن كل ما يتم عبر حسابك. أبلغنا فوراً عند الاشتباه في أي استخدام غير مصرح به.',
-        'يمكن لحساب واحد إدارة عدة متاجر، وتبقى بيانات كل متجر وكل بيئة (TEST وLIVE) منفصلة.',
+        'يحدد خطتك عدد المتاجر التي يمكنك إنشاؤها وربطها، وتبقى بيانات كل متجر وكل بيئة (TEST وLIVE) منفصلة.',
       ] },
       { heading: '3. التزاماتك كتاجر', items: [
         'أن تكون بيانات الزبائن التي ترسلها إلينا قد جُمعت بشكل قانوني، وأن تُعلم زبائنك بأن طلباتهم تُفحص وقد يتم التواصل معهم لتأكيدها، وفق القانون رقم \u206618-07\u2069 المتعلق بحماية الأشخاص الطبيعيين في مجال معالجة المعطيات ذات الطابع الشخصي.',
@@ -62,10 +62,13 @@ const terms: Record<Language, LegalDoc> = {
         'لتحسين الحماية لجميع التجار، نستخدم مؤشرات مجمّعة عبر التجار (مثل نسبة الطلبات الملغاة أو المرتجعة المرتبطة برقم هاتف أو جهاز). لا يرى أي تاجر بيانات طلبات تاجر آخر، بل إشارة خطر فقط.',
       ] },
       { heading: '7. الأسعار', paragraphs: [
-        'الخدمة مجانية خلال المرحلة التجريبية. إذا أطلقنا خططاً مدفوعة فسنبلغك قبل 30 يوماً على الأقل، ولن تُفرض عليك أي رسوم دون موافقتك.',
+        'نقدم خطة مجانية وخططاً مدفوعة شهرية أو سنوية، ورصيد طلبات مسبق الدفع. الأسعار وحدود كل خطة (عدد الطلبات الحية شهرياً، والمتاجر، والشحن) معروضة بالدينار الجزائري في صفحة الأسعار وفي لوحة التحكم.',
+        'يتم الدفع لمرة واحدة عبر Chargily Pay بالبطاقة الذهبية أو بطاقة CIB. لا يوجد اقتطاع تلقائي: تُفعَّل الخطة أو الرصيد بعد تأكيد الدفع، وعند انتهاء الخطة دون تجديد يعود الحساب إلى الخطة المجانية.',
+        'تُحتسب الطلبات الحية فقط؛ طلبات بيئة TEST مجانية. عند نفاد حصة الخطة الشهرية يُستعمل الرصيد المسبق إن وُجد، وإلا تنتظر طلبات المتاجر المربوطة وتُقيَّم تلقائياً عند بداية الدورة التالية أو الترقية أو الشحن، وتُرفض الطلبات المرسلة مباشرة عبر API حتى ذلك الحين. الرصيد المسبق صالح 12 شهراً من تاريخ الشراء.',
+        'الترقية إلى خطة أعلى تبدأ فوراً بحصة جديدة، وتتحوّل قيمة الأيام المتبقية من الخطة السابقة إلى أيام إضافية في الخطة الجديدة بحسب سعرها اليومي. قد نغيّر الأسعار مستقبلاً، ولا يمس أي تغيير مدةً أو رصيداً دفعته مسبقاً.',
       ] },
       { heading: '8. توفر الخدمة', paragraphs: [
-        'نسعى لإبقاء الخدمة متاحة، لكننا لا نقدم ضماناً لنسبة تشغيل محددة خلال المرحلة التجريبية. قد نوقف الخدمة مؤقتاً للصيانة أو لأسباب أمنية.',
+        'نسعى لإبقاء الخدمة متاحة، لكننا لا نقدم ضماناً لنسبة تشغيل محددة. قد نوقف الخدمة مؤقتاً للصيانة أو لأسباب أمنية.',
       ] },
       { heading: '9. حدود المسؤولية', paragraphs: [
         'تُقدَّم الخدمة "كما هي". في الحدود التي يسمح بها القانون، لا نتحمل المسؤولية عن الخسائر غير المباشرة، أو عن خسائر ناتجة عن شحن طلب أو إلغائه بناءً على قرار الخدمة، أو عن انقطاع خدمات الأطراف الأخرى (مثل واتساب أو منصة متجرك).',
@@ -88,12 +91,12 @@ const terms: Record<Language, LegalDoc> = {
     sections: [
       { heading: '1. Le service', paragraphs: [
         "ORDIUM évalue le risque des commandes reçues par votre boutique (commandes fictives ou frauduleuses) et propose pour chaque commande une décision — accepter, vérifier ou rejeter — avec les signaux qui l'expliquent. Le service permet aussi de confirmer la commande avec le client par WhatsApp ou par téléphone et d'en enregistrer le résultat.",
-        'Le service est actuellement en version bêta. Les fonctionnalités peuvent évoluer ou être interrompues, et des incidents peuvent survenir.',
+        "Le service évolue en permanence et certaines fonctionnalités peuvent changer avec le temps. Le contenu de chaque offre est décrit sur la page Tarifs et dans le tableau de bord.",
       ] },
       { heading: '2. Le compte', items: [
         'Vous devez fournir des informations exactes et être habilité à représenter la boutique.',
         "Vous êtes responsable de la confidentialité de votre mot de passe et de vos clés API, ainsi que de toute activité effectuée depuis votre compte. Signalez-nous immédiatement tout usage non autorisé.",
-        'Un compte peut gérer plusieurs boutiques ; les données de chaque boutique et de chaque environnement (TEST et LIVE) restent séparées.',
+        "Votre offre détermine le nombre de boutiques que vous pouvez créer et connecter ; les données de chaque boutique et de chaque environnement (TEST et LIVE) restent séparées.",
       ] },
       { heading: '3. Vos obligations en tant que commerçant', items: [
         "Les données clients que vous nous transmettez doivent avoir été collectées légalement, et vous devez informer vos clients que leurs commandes sont analysées et qu'ils peuvent être contactés pour confirmation, conformément à la loi n° 18-07 relative à la protection des personnes physiques dans le traitement des données à caractère personnel.",
@@ -114,10 +117,13 @@ const terms: Record<Language, LegalDoc> = {
         "Pour mieux protéger l'ensemble des commerçants, nous utilisons des indicateurs agrégés entre commerçants (par exemple le taux de commandes annulées ou retournées associé à un numéro de téléphone ou à un appareil). Aucun commerçant ne voit les commandes d'un autre ; seul un signal de risque est affiché.",
       ] },
       { heading: '7. Tarifs', paragraphs: [
-        "Le service est gratuit pendant la bêta. Si nous lançons des offres payantes, nous vous en informerons au moins 30 jours à l'avance, et aucun frais ne vous sera facturé sans votre accord.",
+        "Nous proposons une offre gratuite, des offres payantes mensuelles ou annuelles et des crédits de commandes prépayés. Les prix et les limites de chaque offre (commandes live par mois, boutiques, expédition) sont affichés en dinars algériens sur la page Tarifs et dans le tableau de bord.",
+        "Le paiement est unique, via Chargily Pay, par carte EDAHABIA ou CIB. Il n'y a aucun prélèvement automatique : l'offre ou les crédits sont activés après confirmation du paiement et, à la fin d'une offre non renouvelée, le compte revient à l'offre gratuite.",
+        "Seules les commandes live sont comptées ; les commandes TEST sont gratuites. Une fois le quota mensuel épuisé, les crédits prépayés sont utilisés s'il y en a ; sinon, les commandes des boutiques connectées attendent et sont évaluées automatiquement à la période suivante, après un changement d'offre ou une recharge, et les commandes envoyées directement par l'API sont refusées d'ici là. Les crédits prépayés sont valables 12 mois à compter de l'achat.",
+        "Le passage à une offre supérieure prend effet immédiatement avec un nouveau quota ; la valeur des jours restants de l'offre précédente est convertie en jours supplémentaires sur la nouvelle offre, selon son prix journalier. Nous pouvons modifier nos prix à l'avenir, sans effet sur une durée ou des crédits déjà payés.",
       ] },
       { heading: '8. Disponibilité', paragraphs: [
-        "Nous nous efforçons de maintenir le service disponible, sans garantie de taux de disponibilité pendant la bêta. Le service peut être interrompu temporairement pour maintenance ou pour des raisons de sécurité.",
+        "Nous nous efforçons de maintenir le service disponible, sans garantie de taux de disponibilité. Le service peut être interrompu temporairement pour maintenance ou pour des raisons de sécurité.",
       ] },
       { heading: '9. Limitation de responsabilité', paragraphs: [
         "Le service est fourni « en l'état ». Dans les limites permises par la loi, nous ne sommes pas responsables des dommages indirects, des pertes liées à l'expédition ou à l'annulation d'une commande sur la base d'une décision du service, ni des interruptions de services tiers (WhatsApp, plateforme de votre boutique, etc.).",
@@ -140,12 +146,12 @@ const terms: Record<Language, LegalDoc> = {
     sections: [
       { heading: '1. The service', paragraphs: [
         'ORDIUM evaluates the risk of orders your store receives (fake or fraudulent orders) and proposes a decision for each one — allow, review or reject — together with the signals behind it. It also lets you confirm the order with the customer over WhatsApp or by phone and record the outcome.',
-        'The service is currently in beta. Features may change or be discontinued, and incidents may occur.',
+        'The service is under continuous development and some features may change over time. What each plan includes is shown on the pricing page and in the dashboard.',
       ] },
       { heading: '2. Your account', items: [
         'You must provide accurate information and be authorized to act for the store.',
         'You are responsible for keeping your password and API keys confidential and for all activity under your account. Tell us immediately about any unauthorized use.',
-        'One account can manage several stores; data for each store and each environment (TEST and LIVE) is kept separate.',
+        'Your plan sets how many stores you can create and connect; data for each store and each environment (TEST and LIVE) is kept separate.',
       ] },
       { heading: '3. Your obligations as a merchant', items: [
         'Customer data you send us must have been collected lawfully, and you must inform your customers that their orders are screened and that they may be contacted for confirmation, in line with Algerian Law No. 18-07 on the protection of individuals in the processing of personal data.',
@@ -166,10 +172,13 @@ const terms: Record<Language, LegalDoc> = {
         "To better protect all merchants, we use indicators aggregated across merchants (for example, the share of cancelled or returned orders linked to a phone number or device). No merchant sees another merchant's orders, only a risk signal.",
       ] },
       { heading: '7. Pricing', paragraphs: [
-        'The service is free during the beta. If we introduce paid plans, we will tell you at least 30 days in advance, and you will not be charged without your agreement.',
+        'We offer a free plan, paid monthly or yearly plans, and prepaid order credits. Prices and the limits of each plan (live orders per month, stores, shipping) are shown in Algerian dinars on the pricing page and in the dashboard.',
+        'Payments are one-off, through Chargily Pay, by EDAHABIA or CIB card. There are no automatic charges: a plan or credits are activated once the payment is confirmed, and when a plan ends without renewal the account returns to the free plan.',
+        'Only live orders count; TEST orders are free. When the monthly plan quota is used up, prepaid credits are used if you have any; otherwise orders from connected stores wait and are evaluated automatically at the next period, after an upgrade or a top-up, and orders sent directly through the API are refused until then. Prepaid credits are valid for 12 months from purchase.',
+        'Upgrading to a higher plan takes effect immediately with a new quota; the value of the days left on the previous plan becomes extra days on the new plan, at its daily price. We may change our prices in the future; a change never affects a period or credits you have already paid for.',
       ] },
       { heading: '8. Availability', paragraphs: [
-        'We aim to keep the service available but do not guarantee a specific uptime during the beta. We may pause the service temporarily for maintenance or security reasons.',
+        'We aim to keep the service available but do not guarantee a specific uptime. We may pause the service temporarily for maintenance or security reasons.',
       ] },
       { heading: '9. Limitation of liability', paragraphs: [
         'The service is provided "as is". To the extent permitted by law, we are not liable for indirect losses, for losses resulting from shipping or cancelling an order based on a decision of the service, or for outages of third-party services (such as WhatsApp or your store platform).',
@@ -203,6 +212,7 @@ const privacy: Record<Language, LegalDoc> = {
         'نتائج الطلبات: مؤكَّد، ملغى، لم يرد، تم التسليم، مرتجع، مع السبب إن وُجد.',
         'رسائل التأكيد عبر واتساب: رقم هاتف الزبون، حالة الرسالة (أُرسلت، وصلت، قُرئت) وزر الرد الذي ضغطه.',
         'سجلات تقنية: معرّفات الطلبات، الأخطاء، وسجل التدقيق للعمليات داخل الحساب.',
+        'الفوترة: الخطة، والمدفوعات (المبلغ، وما تم شراؤه، ونوع البطاقة: الذهبية أو CIB، والحالة، والتاريخ) ورصيد الطلبات. تُدخل بيانات البطاقة في صفحة Chargily مباشرة ولا تصل إلينا.',
       ] },
       { heading: '3. لماذا نعالجها', items: [
         'تقييم مخاطر كل طلب وشرح القرار للتاجر.',
@@ -218,6 +228,7 @@ const privacy: Record<Language, LegalDoc> = {
       ] },
       { heading: '5. مزودو الخدمة ومكان حفظ البيانات', paragraphs: ['نعتمد على مزودين يعالجون البيانات نيابةً عنا ولهذا الغرض فقط. قد يعني ذلك نقل البيانات خارج الجزائر:'], items: [
         'Amazon Web Services: استضافة الخوادم (أيرلندا، الاتحاد الأوروبي).',
+        'Chargily: معالجة مدفوعات الاشتراكات والرصيد (الجزائر). نرسل إليه المبلغ ومعرّف الدفع، ويعيد إلينا حالة الدفع فقط.',
         'Supabase: قواعد البيانات (أيرلندا، الاتحاد الأوروبي).',
         'IPQualityScore: فحص سمعة عنوان IP (اكتشاف VPN والبروكسي وTor). يُرسل إليه عنوان IP فقط.',
         'Meta (WhatsApp Business): إرسال رسائل التأكيد واستقبال الردود، عند التفعيل.',
@@ -253,6 +264,7 @@ const privacy: Record<Language, LegalDoc> = {
         "Résultats des commandes : confirmée, annulée, sans réponse, livrée, retournée, avec le motif le cas échéant.",
         'Messages de confirmation WhatsApp : numéro du client, statut du message (envoyé, distribué, lu) et bouton de réponse choisi.',
         "Journaux techniques : identifiants de requête, erreurs et journal d'audit des actions dans le compte.",
+        "Facturation : offre, paiements (montant, achat, type de carte EDAHABIA ou CIB, statut, date) et solde de crédits. Les données de carte sont saisies directement sur la page Chargily et ne nous parviennent pas.",
       ] },
       { heading: '3. Finalités', items: [
         "Évaluer le risque de chaque commande et expliquer la décision au commerçant.",
@@ -268,6 +280,7 @@ const privacy: Record<Language, LegalDoc> = {
       ] },
       { heading: '5. Sous-traitants et lieu de conservation', paragraphs: ["Nous faisons appel à des prestataires qui traitent les données pour notre compte et à cette seule fin, ce qui peut impliquer un transfert hors d'Algérie :"], items: [
         'Amazon Web Services : hébergement des serveurs (Irlande, Union européenne).',
+        "Chargily : traitement des paiements des offres et des crédits (Algérie). Nous lui transmettons le montant et l'identifiant du paiement ; il nous renvoie uniquement le statut du paiement.",
         'Supabase : bases de données (Irlande, Union européenne).',
         "IPQualityScore : réputation des adresses IP (détection VPN, proxy, Tor). Seule l'adresse IP lui est transmise.",
         "Meta (WhatsApp Business) : envoi des messages de confirmation et réception des réponses, lorsqu'activé.",
@@ -303,6 +316,7 @@ const privacy: Record<Language, LegalDoc> = {
         'Order outcomes: confirmed, cancelled, no answer, delivered, returned, with a reason where given.',
         "WhatsApp confirmation messages: the customer's phone number, message status (sent, delivered, read) and the reply button they pressed.",
         'Technical logs: request IDs, errors and an audit log of actions in the account.',
+        'Billing: your plan, payments (amount, purchase, card type EDAHABIA or CIB, status, date) and credit balance. Card details are entered directly on Chargily’s page and never reach us.',
       ] },
       { heading: '3. Why we process it', items: [
         'To score the risk of each order and explain the decision to the merchant.',
@@ -318,6 +332,7 @@ const privacy: Record<Language, LegalDoc> = {
       ] },
       { heading: '5. Service providers and storage location', paragraphs: ['We rely on providers that process data on our behalf and only for this purpose, which may involve transfers outside Algeria:'], items: [
         'Amazon Web Services: server hosting (Ireland, European Union).',
+        'Chargily: processing payments for plans and credits (Algeria). We send it the amount and a payment identifier; it returns only the payment status.',
         'Supabase: databases (Ireland, European Union).',
         'IPQualityScore: IP reputation checks (VPN, proxy and Tor detection). Only the IP address is sent.',
         'Meta (WhatsApp Business): sending confirmation messages and receiving replies, when enabled.',

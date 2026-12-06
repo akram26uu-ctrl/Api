@@ -1,14 +1,17 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { UsageQuota, MetricsSummary } from '../../lib/api/types';
 import { ordiumClient } from '../../lib/api/client';
 import { LoadingState } from '../common/EmptyState';
 import { MetricCard } from '../common/MetricCard';
 import { Button } from '../common/Button';
-import { BarChart3, Activity, Clock, ShieldCheck, RefreshCw, Sparkles, Gauge } from 'lucide-react';
+import { BarChart3, Activity, Clock, ShieldCheck, RefreshCw, Gauge } from 'lucide-react';
+import { BillingPanel } from './BillingPanel';
+import { usePermissions } from '../../lib/permissions';
 import { useLanguage } from '../../i18n/LanguageContext';
 
 export const UsageView: React.FC = () => {
   const { t, isRTL } = useLanguage();
+  const access = usePermissions();
   const [usage, setUsage] = useState<UsageQuota | null>(null);
   const [metrics, setMetrics] = useState<MetricsSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -17,12 +20,14 @@ export const UsageView: React.FC = () => {
   const load = async () => {
     setLoading(true); setError(null);
     try {
-      const [u, m] = await Promise.all([ordiumClient.getUsage(), ordiumClient.getMetrics()]);
+      // Metrics need analytics.view; a team member without it still sees usage.
+      const [u, m] = await Promise.all([ordiumClient.getUsage(), ordiumClient.getMetrics().catch(() => null)]);
       setUsage(u); setMetrics(m);
     } catch (e) { setError(e instanceof Error ? e.message : t('dashboard.usage.load_error', 'تعذر تحميل بيانات الاستهلاك.')); }
     finally { setLoading(false); }
   };
   useEffect(() => { void load(); }, []);
+  const reloadUsage = useCallback(() => { void ordiumClient.getUsage().then(setUsage).catch(() => undefined); }, []);
 
   const resetDate = useMemo(() => {
     if (!usage?.period_end) return '—';
@@ -45,7 +50,6 @@ export const UsageView: React.FC = () => {
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg font-bold text-white">{t('dashboard.usage.title', 'الاستهلاك والحصة')}</h2>
                 <span className="rounded-full border border-emerald-400/20 bg-emerald-400/5 px-2.5 py-1 text-xs font-semibold text-emerald-300">{usage.plan_name}</span>
-                {usage.beta_access && <span className="rounded-full border border-violet-400/20 bg-violet-400/5 px-2.5 py-1 text-xs font-semibold text-violet-300">{t('dashboard.usage.beta', 'Beta')}</span>}
               </div>
               <p className="mt-1.5 text-xs text-[var(--ordium-muted)] max-w-2xl leading-relaxed">{t('dashboard.usage.subtitle', 'الاستهلاك الحقيقي للطلبات الحية المرتبطة بحسابك. المحاكي يعمل في TEST ولا يخصم من حصة Live.')}</p>
             </div>
@@ -69,6 +73,8 @@ export const UsageView: React.FC = () => {
           <div className="mt-4 space-y-3 text-xs">
             <div className="flex justify-between"><span className="text-[var(--ordium-subtle)]">{t('dashboard.usage.plan', 'الخطة')}</span><span className="text-white font-medium">{usage.plan_name}</span></div>
             <div className="flex justify-between"><span className="text-[var(--ordium-subtle)]">{t('dashboard.usage.order_limit', 'الطلبات')}</span><span className="text-white font-medium">{usage.evaluations_limit.toLocaleString()} / {t('dashboard.usage.month', 'شهر')}</span></div>
+            <div className="flex justify-between"><span className="text-[var(--ordium-subtle)]">{t('dashboard.usage.credits', 'الرصيد المسبق')}</span><span className="text-white font-medium">{(usage.credits_remaining ?? 0).toLocaleString()}</span></div>
+            {usage.plan_expires_at && <div className="flex justify-between"><span className="text-[var(--ordium-subtle)]">{t('dashboard.usage.plan_ends', 'نهاية الخطة')}</span><span className="text-white font-medium">{new Date(usage.plan_expires_at).toLocaleDateString(isRTL ? 'ar-DZ' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span></div>}
             <div className="flex justify-between"><span className="text-[#8A97AB]">{t('dashboard.usage.rate_limit', 'Rate limit')}</span><span dir="ltr" className="text-white font-medium">{usage.rate_limit_per_min.toLocaleString()} {t('dashboard.usage.req_per_min', 'req/min')}</span></div>
           </div>
         </div>
@@ -80,7 +86,7 @@ export const UsageView: React.FC = () => {
         <MetricCard title={t('dashboard.usage.evaluated', 'التقييمات المحللة')} value={(metrics?.orders_analyzed ?? 0).toLocaleString()} subtitle={t('dashboard.usage.evaluated_desc', 'تقييمات المخاطر المحفوظة')} icon={<Activity className="w-4 h-4 text-[var(--ordium-signal)]" />} />
       </div>
 
-      {usage.beta_access && <div className="rounded-2xl border border-violet-400/15 bg-violet-400/5 p-4 flex items-start gap-3 text-xs text-violet-100"><Sparkles className="w-4 h-4 text-violet-300 shrink-0 mt-0.5" /><p className="leading-relaxed">{t('dashboard.usage.beta_note', 'أنت ضمن برنامج Beta: جميع الحسابات حاليًا على الخطة المجانية بحصة 1,000 طلب حي شهريًا. حدود الخطط المستقبلية ستظهر هنا تلقائيًا عند تفعيل الاشتراكات المدفوعة.')}</p></div>}
+      {access.has('billing.manage') && <BillingPanel onChanged={reloadUsage} />}
     </div>
   );
 };

@@ -92,6 +92,18 @@ def readyz():
 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    if (request.headers.get("X-Ordium-Workspace") or "").strip().lower() == "queue":
+        # The confirmation workspace opts in to structured errors: name the first invalid field.
+        first = next(iter(exc.errors()), {})
+        loc = [part for part in first.get("loc", ()) if part not in ("body", "query", "path")]
+        field = loc[0] if loc and isinstance(loc[0], str) else None
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            content={
+                "detail": {"code": "validation_failed", "message": "Request validation failed", "field": field},
+                "request_id": getattr(request.state, "request_id", None),
+            },
+        )
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content={

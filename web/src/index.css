@@ -70,13 +70,13 @@
   --ordium-border: rgba(148, 163, 184, 0.14);
   --ordium-text: #F1F5F9;
   --ordium-muted: #A1AEC1;
-  --ordium-accent: #6C63F5;
+  --ordium-accent: #22d3ee;
   --ordium-signal: #43D9E8;
 }
 
 .dashboard-shell {
   background:
-    radial-gradient(ellipse at 12% 0%, rgba(108, 99, 245, 0.075), transparent 34rem),
+    radial-gradient(ellipse at 12% 0%, rgba(34, 211, 238, 0.075), transparent 34rem),
     var(--ordium-canvas);
   color: var(--ordium-text);
 }
@@ -150,11 +150,11 @@
   /* Secondary text: ≥4.9:1 on every dashboard surface (was #718096 / #64748B, 3.3–4.6:1). */
   --ordium-subtle: #8291a7;
   /* Filled controls carrying white text need darker fills than the accent itself. */
-  --ordium-accent-fill: #5f56e8;
-  --ordium-accent-fill-hover: #5248d8;
+  --ordium-accent-fill: #0e7490;
+  --ordium-accent-fill-hover: #155e75;
   --ordium-danger-fill: #c81e2b;
-  --ordium-accent: #786bff;
-  --ordium-accent-strong: #958aff;
+  --ordium-accent: #22d3ee;
+  --ordium-accent-strong: #7be3f2;
   --ordium-signal: #52d9e8;
   --ordium-success: #48d6a0;
   --ordium-warning: #f5c465;
@@ -181,7 +181,7 @@ body {
 
 ::selection {
   color: #fff;
-  background: rgba(120, 107, 255, .42);
+  background: rgba(34, 211, 238, .42);
 }
 
 :where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
@@ -207,7 +207,7 @@ a {
   isolation: isolate;
   overflow: clip;
   background:
-    radial-gradient(ellipse at 12% -8%, rgba(120, 107, 255, .13), transparent 34rem),
+    radial-gradient(ellipse at 12% -8%, rgba(34, 211, 238, .13), transparent 34rem),
     radial-gradient(ellipse at 92% 24%, rgba(82, 217, 232, .065), transparent 30rem),
     #080b12;
 }
@@ -284,7 +284,7 @@ a {
   border-color: rgba(148, 163, 184, .18) !important;
   border-radius: 28px !important;
   background:
-    radial-gradient(ellipse at 52% 44%, rgba(120, 107, 255, .12), transparent 56%),
+    radial-gradient(ellipse at 52% 44%, rgba(34, 211, 238, .12), transparent 56%),
     linear-gradient(145deg, rgba(17, 26, 41, .72), rgba(8, 11, 18, .8)) !important;
   box-shadow: 0 24px 90px rgba(0, 0, 0, .28), inset 0 1px rgba(255, 255, 255, .045);
 }
@@ -305,7 +305,7 @@ a {
 .dashboard-shell {
   --dashboard-sidebar-width: 17rem;
   background:
-    radial-gradient(ellipse at 78% -10%, rgba(120, 107, 255, .10), transparent 34rem),
+    radial-gradient(ellipse at 78% -10%, rgba(34, 211, 238, .10), transparent 34rem),
     radial-gradient(ellipse at 15% 100%, rgba(82, 217, 232, .035), transparent 36rem),
     var(--ordium-canvas) !important;
   color: var(--ordium-text);
@@ -340,11 +340,11 @@ a {
   width: 42px;
   height: 42px;
   border-radius: 14px;
-  border: 1px solid rgba(120, 107, 255, .45);
+  border: 1px solid rgba(34, 211, 238, .45);
   background:
     radial-gradient(circle at 25% 20%, rgba(82, 217, 232, .24), transparent 60%),
-    linear-gradient(145deg, rgba(120, 107, 255, .25), rgba(14, 20, 32, .9));
-  box-shadow: 0 8px 24px rgba(120, 107, 255, .12), inset 0 1px rgba(255, 255, 255, .08);
+    linear-gradient(145deg, rgba(34, 211, 238, .25), rgba(14, 20, 32, .9));
+  box-shadow: 0 8px 24px rgba(34, 211, 238, .12), inset 0 1px rgba(255, 255, 255, .08);
 }
 
 .ordium-sidebar .ordium-nav-item {
@@ -367,8 +367,8 @@ a {
 
 .ordium-sidebar .ordium-nav-item[aria-current="page"] {
   color: #fff;
-  border-color: rgba(120, 107, 255, .32);
-  background: linear-gradient(100deg, rgba(120, 107, 255, .19), rgba(82, 217, 232, .07));
+  border-color: rgba(34, 211, 238, .32);
+  background: linear-gradient(100deg, rgba(34, 211, 238, .19), rgba(82, 217, 232, .07));
   box-shadow: inset 3px 0 0 var(--ordium-accent), 0 8px 18px rgba(0, 0, 0, .10);
 }
 
@@ -395,7 +395,7 @@ a {
   border-radius: var(--ordium-radius-lg);
   background:
     radial-gradient(ellipse at 95% 0%, rgba(82, 217, 232, .12), transparent 25rem),
-    linear-gradient(120deg, rgba(120, 107, 255, .12), rgba(17, 26, 41, .64) 48%, rgba(14, 20, 32, .92));
+    linear-gradient(120deg, rgba(34, 211, 238, .12), rgba(17, 26, 41, .64) 48%, rgba(14, 20, 32, .92));
   box-shadow: var(--ordium-shadow-card), inset 0 1px rgba(255, 255, 255, .035);
 }
 
@@ -408,7 +408,7 @@ a {
   height: 13rem;
   border: 1px solid rgba(82, 217, 232, .12);
   border-radius: 50%;
-  box-shadow: 0 0 0 24px rgba(82, 217, 232, .025), 0 0 0 48px rgba(120, 107, 255, .025);
+  box-shadow: 0 0 0 24px rgba(82, 217, 232, .025), 0 0 0 48px rgba(34, 211, 238, .025);
   pointer-events: none;
 }
 
@@ -492,9 +492,9 @@ a {
   touch-action: manipulation;
 }
 
-.dashboard-shell button[class*="bg-[#6C63F5]"],
-.dashboard-shell button[class*="bg-[#6C5CE7]"] {
-  box-shadow: 0 8px 22px rgba(120, 107, 255, .16);
+.dashboard-shell button[class*="bg-[#22d3ee]"],
+.dashboard-shell button[class*="bg-[#22d3ee]"] {
+  box-shadow: 0 8px 22px rgba(34, 211, 238, .16);
 }
 
 .dashboard-shell :is(.rounded-xl, .rounded-2xl) {
@@ -673,7 +673,9 @@ html, body, #root {
 
   .dashboard-shell .dashboard-topbar {
     min-height: 4rem;
-    flex-basis: 4rem;
+    /* auto, not 4rem: on phones the header has two rows (title + actions, then store + environment). */
+    flex-basis: auto;
+    flex-shrink: 0;
     padding-inline: max(.5rem, env(safe-area-inset-left, 0px)) max(.5rem, env(safe-area-inset-right, 0px));
   }
 
@@ -807,7 +809,7 @@ select.ordium-input { cursor: pointer; }
   inset-inline: 1.5rem;
   top: 0;
   height: 2px;
-  background: linear-gradient(90deg, transparent, rgba(82, 217, 232, .55), rgba(120, 107, 255, .55), transparent);
+  background: linear-gradient(90deg, transparent, rgba(82, 217, 232, .55), rgba(34, 211, 238, .55), transparent);
 }
 
 .ordium-section-title {
@@ -1110,10 +1112,37 @@ select.ordium-input { cursor: pointer; }
 .settings-list { border: 1px solid var(--ordium-border); border-radius: var(--ordium-radius-md); background: var(--ordium-surface); overflow: hidden; }
 .settings-list-row { display: flex; align-items: center; gap: .875rem; padding: .875rem 1rem; }
 .settings-list-row + .settings-list-row { border-top: 1px solid var(--ordium-border); }
+.settings-chip {
+  display: inline-flex; align-items: center; gap: .375rem;
+  min-height: 2.75rem; padding: .375rem .875rem; border-radius: 999px;
+  border: 1px solid var(--ordium-border); background: transparent;
+  color: var(--ordium-muted); font-size: .8125rem; cursor: pointer;
+  transition: border-color .15s ease, color .15s ease, background-color .15s ease;
+}
+.settings-chip:hover { color: var(--ordium-text); border-color: var(--ordium-signal); }
+.settings-chip:focus-visible { outline: 2px solid var(--ordium-signal); outline-offset: 2px; }
+.settings-chip--on { color: var(--ordium-text); border-color: var(--ordium-signal); background: rgba(82, 217, 232, .12); }
+.settings-chip-tag {
+  font-size: .75rem; padding: .0625rem .4375rem; border-radius: 999px;
+  background: var(--ordium-signal); color: var(--ordium-bg, #0b1220);
+}
 .settings-list-icon {
   width: 2.25rem; height: 2.25rem; flex-shrink: 0;
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: 10px; background: rgba(82, 217, 232, .08); color: var(--ordium-signal);
+}
+
+/* Carrier logo: light tile so brand artwork stays legible on the dark theme; initials when there is no file. */
+.carrier-logo {
+  flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; overflow: hidden;
+  background: #fff; border: 1px solid rgba(255, 255, 255, .12);
+}
+.carrier-logo--md { width: 2.5rem; height: 2.5rem; border-radius: 10px; padding: .3rem; }
+.carrier-logo--sm { width: 1.75rem; height: 1.75rem; border-radius: 8px; padding: .2rem; }
+.carrier-logo img { width: 100%; height: 100%; object-fit: contain; }
+.carrier-logo--fallback {
+  background: rgba(82, 217, 232, .08); border-color: rgba(82, 217, 232, .22);
+  color: var(--ordium-signal); font-size: .75rem; font-weight: 700; letter-spacing: .02em;
 }
 
 /* Switch: 44px wide hit area, RTL-aware thumb. */
@@ -1143,3 +1172,8 @@ select.ordium-input { cursor: pointer; }
 /* A <legend> normally sits in the fieldset border; lay it out like a heading instead. */
 fieldset > legend.settings-card-title { float: left; width: 100%; padding: 0; }
 fieldset > legend.settings-card-title + * { clear: both; }
+
+/* Order drawer: the undo window drains from full to empty while a contact outcome waits to save. */
+@keyframes ordium-undo-drain { from { width: 100%; } to { width: 0%; } }
+.ordium-undo-progress { width: 0%; animation-name: ordium-undo-drain; animation-timing-function: linear; animation-fill-mode: both; }
+@media (prefers-reduced-motion: reduce) { .ordium-undo-progress { display: none; } }

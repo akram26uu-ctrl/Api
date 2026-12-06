@@ -1,0 +1,962 @@
+/* ORDIUM workspace — "signal desk".
+   One layer over index.css: same colour tokens, new structure.
+   The canvas holds a borderless navigation rail; the work happens on a raised sheet.
+   Remove the import in main.tsx to return to the previous look. */
+
+.dashboard-shell {
+  --desk-line: rgba(148, 163, 184, .12);
+  --desk-line-strong: rgba(148, 163, 184, .24);
+  --desk-sheet: color-mix(in srgb, var(--ordium-surface) 62%, var(--ordium-canvas));
+  --desk-hover: rgba(148, 163, 184, .07);
+  --desk-ease: cubic-bezier(.16, 1, .3, 1);
+  background: color-mix(in srgb, var(--ordium-canvas) 82%, #000) !important;
+}
+
+[dir="rtl"] .dashboard-shell,
+[dir="rtl"] .dashboard-shell :is(button, input, select, textarea),
+[dir="rtl"] .ordium-command {
+  font-family: 'IBM Plex Sans Arabic', 'Cairo', 'Tajawal', sans-serif;
+}
+
+[dir="rtl"] .dashboard-shell .font-mono:not([dir="ltr"]) {
+  font-family: 'JetBrains Mono', 'IBM Plex Sans Arabic', monospace;
+}
+
+/* ---------- Navigation rail ---------- */
+
+.ordium-sidebar {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: var(--dashboard-sidebar-width);
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  border: 0 !important;
+  background: transparent !important;
+  transition: width 280ms var(--desk-ease);
+}
+
+@media (min-width: 1024px) {
+  .dashboard-shell { --dashboard-sidebar-width: 15.25rem; }
+  .ordium-sidebar.is-collapsed { width: 4.25rem; }
+}
+
+.ordium-sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  min-height: 4rem;
+  padding: .75rem 1rem .25rem 1.125rem;
+}
+
+.ordium-sidebar.is-collapsed .ordium-sidebar-brand { justify-content: center; padding-inline: 0; }
+
+.ordium-sidebar .ordium-brand-mark {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  border: 1px solid color-mix(in srgb, var(--ordium-signal) 34%, transparent);
+  border-radius: 9px;
+  color: var(--ordium-signal);
+  background: color-mix(in srgb, var(--ordium-accent) 16%, transparent);
+  box-shadow: none;
+}
+
+.ordium-brand-name {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: .8125rem;
+  font-weight: 700;
+  letter-spacing: .14em;
+  color: var(--ordium-text);
+}
+
+.ordium-sidebar-tool {
+  display: inline-grid;
+  place-items: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  border-radius: 10px;
+  color: var(--ordium-muted);
+}
+.ordium-sidebar-tool:hover { color: var(--ordium-text); background: var(--desk-hover); }
+
+.ordium-sidebar-nav { flex: 1; padding: .25rem .625rem 1rem; }
+.ordium-nav-group + .ordium-nav-group { margin-top: .875rem; }
+
+.ordium-nav-label {
+  min-height: 1.5rem;
+  padding: 0 .625rem .25rem;
+  font-size: .75rem;
+  font-weight: 500;
+  color: var(--ordium-subtle);
+  text-align: start;
+}
+
+.ordium-sidebar.is-collapsed .ordium-nav-label {
+  min-height: 0;
+  padding: 0;
+  margin: 0 .875rem .5rem;
+  border-top: 1px solid var(--desk-line);
+}
+.ordium-sidebar.is-collapsed .ordium-nav-group:first-child .ordium-nav-label { display: none; }
+
+.ordium-sidebar .ordium-nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 .625rem;
+  border: 0;
+  border-radius: 10px;
+  font-size: .875rem;
+  font-weight: 500;
+  color: var(--ordium-muted);
+  text-align: start;
+  background: transparent;
+  box-shadow: none;
+  transition: color 160ms ease, background-color 160ms ease;
+}
+
+.ordium-sidebar.is-collapsed .ordium-nav-item { justify-content: center; padding: 0; }
+.ordium-nav-icon { width: 1.125rem; height: 1.125rem; flex-shrink: 0; }
+.ordium-nav-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.ordium-sidebar .ordium-nav-item:hover,
+[dir="rtl"] .ordium-sidebar .ordium-nav-item:hover {
+  border: 0;
+  color: var(--ordium-text);
+  background: var(--desk-hover);
+  transform: none;
+}
+
+.ordium-sidebar .ordium-nav-item[aria-current="page"],
+[dir="rtl"] .ordium-sidebar .ordium-nav-item[aria-current="page"] {
+  font-weight: 600;
+  color: var(--ordium-text);
+  background: color-mix(in srgb, var(--ordium-accent) 15%, transparent);
+  box-shadow: none;
+}
+.ordium-sidebar .ordium-nav-item[aria-current="page"] .ordium-nav-icon { color: var(--ordium-signal); }
+
+/* The live-signal dot: the same mark as the LIVE indicator, pointing at where you are. */
+.ordium-nav-dot {
+  width: .375rem;
+  height: .375rem;
+  margin-inline-start: auto;
+  border-radius: 50%;
+  background: var(--ordium-signal);
+}
+aside .ordium-nav-dot { view-transition-name: desk-dot; }
+.ordium-sidebar.is-collapsed .ordium-nav-dot {
+  position: absolute;
+  inset-block-start: .375rem;
+  inset-inline-end: .625rem;
+}
+
+/* Work waiting on a page: a filled count on «التأكيد», a quiet warning count on «الشحن». */
+.ordium-nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  margin-inline-start: auto;
+  padding-inline: .375rem;
+  border-radius: 999px;
+  font-size: .8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ordium-text);
+  background: var(--ordium-accent-fill);
+}
+.ordium-nav-badge.is-warn { min-width: 0; padding-inline: 0; color: var(--ordium-warning); background: transparent; }
+.ordium-sidebar.is-collapsed .ordium-nav-badge {
+  position: absolute;
+  inset-block-start: .125rem;
+  inset-inline-end: .25rem;
+  min-width: 1.125rem;
+  height: 1.125rem;
+  padding-inline: .25rem;
+  font-size: .6875rem;
+}
+.ordium-sidebar.is-collapsed .ordium-nav-badge.is-warn { color: var(--ordium-canvas); background: var(--ordium-warning); }
+
+.ordium-tabbar-item .ordium-tabbar-icon { position: relative; display: inline-flex; max-width: none; overflow: visible; }
+.ordium-tabbar-item .ordium-tabbar-badge {
+  position: absolute;
+  inset-block-start: -.375rem;
+  inset-inline-end: -.625rem;
+  min-width: 1.125rem;
+  height: 1.125rem;
+  padding-inline: .25rem;
+  border-radius: 999px;
+  font-size: .6875rem;
+  font-weight: 600;
+  line-height: 1.125rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--ordium-text);
+  background: var(--ordium-accent-fill);
+  overflow: visible;
+}
+.ordium-tabbar-item .ordium-tabbar-badge.is-warn { color: var(--ordium-canvas); background: var(--ordium-warning); }
+
+.ordium-sidebar-foot { padding: .625rem; border-top: 1px solid var(--desk-line); }
+.ordium-sidebar-lang {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2.5rem;
+  padding-inline: .625rem;
+  font-size: .8125rem;
+  color: var(--ordium-subtle);
+}
+.ordium-nav-collapse { color: var(--ordium-subtle) !important; }
+
+.ordium-mobile-drawer .ordium-sidebar {
+  width: min(18rem, calc(100vw - 3rem));
+  background: var(--ordium-surface) !important;
+  border-inline-end: 1px solid var(--desk-line) !important;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.ordium-mobile-drawer .ordium-nav-item { min-height: 2.75rem; }
+
+/* ---------- Work sheet ---------- */
+
+.dashboard-shell > .dashboard-workspace { background: var(--desk-sheet); }
+
+@media (min-width: 1024px) {
+  .dashboard-shell > .dashboard-workspace {
+    height: auto;
+    margin: .5rem;
+    margin-inline-start: 0;
+    border: 1px solid var(--desk-line);
+    border-radius: 1.125rem;
+  }
+}
+
+.dashboard-shell .dashboard-topbar {
+  min-height: 3.75rem;
+  border-bottom: 1px solid var(--desk-line) !important;
+  background: transparent !important;
+  backdrop-filter: none;
+}
+
+.dashboard-topbar-title {
+  font-size: .9375rem;
+  font-weight: 600;
+  color: var(--ordium-text);
+}
+
+.dashboard-command-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  justify-content: center;
+  border-radius: 10px;
+  font-size: .8125rem;
+  color: var(--ordium-subtle);
+}
+.dashboard-command-trigger:hover { color: var(--ordium-text); background: var(--desk-hover); }
+.dashboard-command-trigger-text,
+.dashboard-command-trigger kbd { display: none; }
+
+@media (min-width: 1024px) {
+  .dashboard-command-trigger {
+    min-height: 2.25rem;
+    margin-inline-start: .75rem;
+    padding-inline: .75rem .375rem;
+    border: 1px solid var(--desk-line);
+    justify-content: flex-start;
+  }
+  .dashboard-command-trigger:hover { border-color: var(--desk-line-strong); }
+  .dashboard-command-trigger-text { display: inline; margin-inline-end: 1.5rem; }
+  .dashboard-command-trigger kbd { display: inline; }
+}
+
+.dashboard-command-trigger kbd,
+.ordium-command-field kbd {
+  padding: .125rem .375rem;
+  border: 1px solid var(--desk-line);
+  border-radius: 6px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: .6875rem;
+  color: var(--ordium-subtle);
+  background: rgba(148, 163, 184, .05);
+}
+
+/* Header controls sit on the sheet, so they lose their own fill. */
+.dashboard-topbar :is(label, [role="radiogroup"]).rounded-xl {
+  border-color: var(--desk-line);
+  border-radius: 10px;
+  background: transparent;
+}
+
+/* ---------- Page heading: set on the sheet, not boxed ---------- */
+
+.dashboard-page-heading {
+  flex-wrap: wrap;
+  padding: .25rem 0 1.25rem;
+  overflow: visible;
+  border: 0;
+  border-bottom: 1px solid var(--desk-line);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.dashboard-page-heading::after {
+  inset-inline-start: 0;
+  inset-inline-end: auto;
+  bottom: -1px;
+  width: 3rem;
+  height: 1px;
+  border: 0;
+  border-radius: 0;
+  background: var(--ordium-signal);
+  box-shadow: none;
+}
+
+.dashboard-page-heading h2 {
+  font-size: clamp(1.375rem, 1.1rem + 1vw, 1.875rem);
+  font-weight: 700;
+  letter-spacing: -.02em;
+}
+[dir="rtl"] .dashboard-page-heading h2 { line-height: 1.5; }
+.dashboard-page-heading p { max-width: 62ch; line-height: 1.7; }
+
+.settings-section-body:not(.keeps-own-header) .dashboard-page-heading { border-bottom: 0; }
+
+/* ---------- Surfaces ---------- */
+
+.dashboard-panel,
+.dashboard-shell .ordium-card,
+.dashboard-shell .settings-card {
+  border: 1px solid var(--desk-line);
+  border-radius: 14px;
+  background: var(--ordium-surface) !important;
+  box-shadow: none;
+  transition: border-color 160ms ease;
+}
+
+.dashboard-panel:hover {
+  border-color: var(--desk-line-strong);
+  box-shadow: none;
+}
+
+/* Metrics read as one instrument strip instead of a row of separate cards. */
+.dashboard-shell .ordium-metric {
+  border-color: var(--desk-line);
+  border-radius: 14px;
+  background: var(--ordium-surface);
+  background-image: none;
+  box-shadow: none;
+}
+
+.dashboard-content .grid:has(> .ordium-metric):not(:has(> :not(.ordium-metric))) {
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--desk-line);
+  border-radius: 14px;
+  background: var(--ordium-surface);
+}
+
+.dashboard-content .grid:has(> .ordium-metric):not(:has(> :not(.ordium-metric))) > .ordium-metric {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: 1px 0 0 var(--desk-line), -1px 0 0 var(--desk-line), 0 1px 0 var(--desk-line);
+  padding: 1rem 1.125rem;
+}
+
+@media (min-width: 640px) {
+  .dashboard-content .grid:has(> .ordium-metric):not(:has(> :not(.ordium-metric))) > .ordium-metric { padding: 1.25rem 1.375rem; }
+}
+
+.ordium-metric > div:first-child > div { padding: 0; background: transparent; }
+
+/* ---------- Tables, fields ---------- */
+
+.dashboard-content thead th {
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ordium-subtle);
+  background: rgba(148, 163, 184, .035);
+}
+
+.dashboard-content tbody tr:hover { background: color-mix(in srgb, var(--ordium-accent) 7%, transparent); }
+
+.dashboard-content :is(input, select, textarea) { border-radius: 10px; }
+.dashboard-shell ::placeholder { color: var(--ordium-subtle); opacity: 1; }
+.dashboard-shell :is(input, textarea) { caret-color: var(--ordium-signal); }
+
+.dashboard-shell button[class*="bg-[var(--ordium-accent-fill)]"],
+.dashboard-shell button[class*="bg-[#22d3ee]"],
+.dashboard-shell button[class*="bg-[#22d3ee]"] { box-shadow: none; }
+
+
+/* ---------- Phone tab bar ---------- */
+
+.ordium-tabbar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 45;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: .25rem .25rem max(.25rem, env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--desk-line, rgba(148, 163, 184, .12));
+  background: var(--ordium-surface);
+}
+
+.ordium-tabbar-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .1875rem;
+  min-width: 0;
+  min-height: 3.25rem;
+  border-radius: 10px;
+  font-size: .6875rem;
+  font-weight: 500;
+  color: var(--ordium-subtle);
+}
+.ordium-tabbar-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ordium-tabbar-item[aria-current="page"] { color: var(--ordium-text); font-weight: 600; }
+.ordium-tabbar-item[aria-current="page"] svg { color: var(--ordium-signal); }
+.ordium-tabbar-item:active { background: var(--desk-hover); }
+
+@media (max-width: 1023.98px) {
+  .dashboard-shell .dashboard-main { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px)); }
+}
+@media (min-width: 1024px) { .ordium-tabbar { display: none; } }
+/* The call screen is a focused workspace: its own bottom bar replaces the quick tab bar. */
+.dashboard-shell:has(.call-screen) .ordium-tabbar { display: none; }
+@media (max-width: 1023.98px) { .dashboard-shell:has(.call-screen) .dashboard-main { padding-bottom: 0; } }
+/* Phones: the call screen is a full-screen layer inside main, so the top bar (its own layer) steps aside. */
+@media (max-width: 767.98px) { .dashboard-shell:has(.call-screen) .dashboard-topbar { display: none; } }
+
+/* ---------- Quick navigation ---------- */
+
+@keyframes ordium-command-in {
+  from { opacity: 0; transform: translateY(-8px) scale(.985); }
+  to { opacity: 1; transform: none; }
+}
+
+.ordium-command {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: min(16vh, 9rem) 1rem 1rem;
+}
+.ordium-command-scrim { position: fixed; inset: 0; background: rgba(4, 6, 10, .66); cursor: default; }
+
+.ordium-command-panel {
+  position: relative;
+  width: min(34rem, 100%);
+  max-height: min(28rem, 70dvh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, .24);
+  border-radius: 14px;
+  background: var(--ordium-surface-raised);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .5);
+  animation: ordium-command-in 220ms cubic-bezier(.16, 1, .3, 1) both;
+}
+
+.ordium-command-field {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  padding: 0 1rem;
+  border-bottom: 1px solid rgba(148, 163, 184, .14);
+  color: var(--ordium-subtle);
+}
+.ordium-command-field input {
+  flex: 1;
+  min-width: 0;
+  min-height: 3.25rem;
+  border: 0;
+  outline: none;
+  font-size: 1rem;
+  color: var(--ordium-text);
+  background: transparent;
+  caret-color: var(--ordium-signal);
+}
+.ordium-command-field input::placeholder { color: var(--ordium-subtle); }
+.ordium-command-field:focus-within { color: var(--ordium-signal); }
+
+.ordium-command-list { flex: 1; overflow-y: auto; padding: .375rem; }
+.ordium-command-item {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  min-height: 2.75rem;
+  padding-inline: .75rem;
+  border-radius: 9px;
+  font-size: .9375rem;
+  color: var(--ordium-muted);
+  cursor: pointer;
+}
+.ordium-command-item[aria-selected="true"] {
+  color: var(--ordium-text);
+  background: color-mix(in srgb, var(--ordium-accent) 18%, transparent);
+}
+.ordium-command-item[aria-selected="true"] svg:first-child { color: var(--ordium-signal); }
+.ordium-command-meta { font-size: .75rem; color: var(--ordium-subtle); }
+.ordium-command-enter { opacity: 0; color: var(--ordium-subtle); }
+[dir="rtl"] .ordium-command-enter { transform: scaleX(-1); }
+.ordium-command-item[aria-selected="true"] .ordium-command-enter { opacity: 1; }
+.ordium-command-empty { padding: 1.5rem 1rem; font-size: .875rem; text-align: center; color: var(--ordium-muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ordium-sidebar { transition: none; }
+  .ordium-command-panel { animation: none; }
+}
+
+/* Settings follows the same navigation language as the rail. */
+.dashboard-shell .settings-title h2,
+.dashboard-shell .settings-section-header h2 { font-weight: 700; }
+@media (min-width: 1024px) { .dashboard-shell .settings-nav-item { border-radius: 10px; } }
+.dashboard-shell .settings-nav-item[aria-current="page"],
+.dashboard-shell .settings-nav-item.is-active {
+  color: var(--ordium-text);
+  background: color-mix(in srgb, var(--ordium-accent) 15%, transparent);
+  box-shadow: none;
+}
+
+/* ================= Type ================= */
+
+.dashboard-shell,
+.dashboard-shell :is(button, input, select, textarea),
+.ordium-command {
+  font-family: 'Geist', 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-feature-settings: "ss01", "cv11";
+}
+
+[dir="rtl"] .dashboard-shell,
+[dir="rtl"] .dashboard-shell :is(button, input, select, textarea),
+[dir="rtl"] .ordium-command {
+  /* Geist first so digits and Latin words match the other languages; Plex carries the Arabic. */
+  font-family: 'Geist', 'IBM Plex Sans Arabic', 'Cairo', sans-serif;
+}
+
+.dashboard-shell :is(code, pre, kbd, .font-mono),
+[dir="rtl"] .dashboard-shell .font-mono:not([dir="ltr"]) {
+  font-family: 'Geist Mono', 'JetBrains Mono', 'IBM Plex Sans Arabic', monospace;
+  letter-spacing: 0;
+}
+
+.ordium-brand-name { font-family: 'Geist Mono', monospace; }
+
+.dashboard-content :is(h2, h3) { text-wrap: balance; }
+.dashboard-content p { text-wrap: pretty; }
+
+/* ================= Motion ================= */
+
+@keyframes desk-rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes desk-fade-out { to { opacity: 0; } }
+@keyframes desk-fade-in { from { opacity: 0; } }
+@keyframes desk-grow { from { transform: scaleX(0); } }
+@keyframes desk-value { from { opacity: 0; transform: translateY(.5em); filter: blur(4px); } }
+@keyframes desk-scan { 0%, 100% { transform: scaleY(.3); opacity: .35; } 40% { transform: scaleY(1); opacity: 1; } }
+
+/* Page change: the old sheet leaves fast, the new one settles; the rail's dot glides to its new place. */
+.dashboard-shell .dashboard-main { view-transition-name: desk-main; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+::view-transition-old(desk-main) { animation: desk-fade-out 110ms ease-in both; }
+::view-transition-new(desk-main) { animation: desk-fade-in 200ms 60ms ease-out both; }
+::view-transition-group(desk-dot) { animation-duration: 420ms; animation-timing-function: cubic-bezier(.34, 1.3, .5, 1); }
+
+/* Content arrives top to bottom, once per page. */
+.dashboard-page-enter { animation: none; }
+.dashboard-page-enter .dashboard-content > :not(.fixed) { animation: desk-rise 520ms var(--desk-ease) both; }
+.dashboard-page-enter .dashboard-content > :nth-child(2) { animation-delay: 50ms; }
+.dashboard-page-enter .dashboard-content > :nth-child(3) { animation-delay: 100ms; }
+.dashboard-page-enter .dashboard-content > :nth-child(4) { animation-delay: 150ms; }
+.dashboard-page-enter .dashboard-content > :nth-child(n+5) { animation-delay: 200ms; }
+
+/* Figures resolve into focus; bars draw from the reading edge. */
+.ordium-metric-value { animation: desk-value 620ms 160ms var(--desk-ease) both; }
+.ordium-metric:nth-child(2) .ordium-metric-value { animation-delay: 220ms; }
+.ordium-metric:nth-child(3) .ordium-metric-value { animation-delay: 280ms; }
+.ordium-metric:nth-child(n+4) .ordium-metric-value { animation-delay: 340ms; }
+
+.dashboard-content :is(.h-1, .h-1\.5, .h-2, .h-2\.5).rounded-full.overflow-hidden > div {
+  transform-origin: left center;
+  animation: desk-grow 900ms 260ms var(--desk-ease) both;
+}
+[dir="rtl"] .dashboard-content :is(.h-1, .h-1\.5, .h-2, .h-2\.5).rounded-full.overflow-hidden > div { transform-origin: right center; }
+
+.dashboard-content tbody tr { animation: desk-fade-in 380ms ease-out both; }
+.dashboard-content tbody tr:nth-child(2) { animation-delay: 30ms; }
+.dashboard-content tbody tr:nth-child(3) { animation-delay: 60ms; }
+.dashboard-content tbody tr:nth-child(4) { animation-delay: 90ms; }
+.dashboard-content tbody tr:nth-child(5) { animation-delay: 120ms; }
+.dashboard-content tbody tr:nth-child(6) { animation-delay: 150ms; }
+.dashboard-content tbody tr:nth-child(n+7) { animation-delay: 180ms; }
+
+/* ================= Buttons ================= */
+
+.ordium-btn {
+  position: relative;
+  min-height: 2.75rem;
+  border-radius: 10px;
+  font-weight: 500;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease, transform 120ms var(--desk-ease, ease-out);
+}
+.ordium-btn--lg { min-height: 3rem; }
+
+@media (min-width: 1024px) and (pointer: fine) {
+  .dashboard-shell .ordium-btn--sm { min-height: 2.125rem; }
+  .dashboard-shell .ordium-btn--md { min-height: 2.375rem; }
+}
+
+.ordium-btn:not(:disabled):active { transform: scale(.97); }
+
+.dashboard-shell .ordium-btn--primary,
+.ordium-command .ordium-btn--primary {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), inset 0 0 0 1px rgba(255, 255, 255, .06), 0 1px 2px rgba(0, 0, 0, .4);
+}
+.dashboard-shell .ordium-btn--primary:not(:disabled):hover {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 0 0 1px rgba(255, 255, 255, .08), 0 6px 18px -6px color-mix(in srgb, var(--ordium-accent) 70%, transparent);
+}
+
+.dashboard-shell .ordium-btn--secondary {
+  border-color: var(--desk-line-strong);
+  background: var(--ordium-surface-raised);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);
+}
+.dashboard-shell .ordium-btn--secondary:not(:disabled):hover { border-color: rgba(148, 163, 184, .4); background: color-mix(in srgb, var(--ordium-surface-raised) 88%, #fff); }
+
+.dashboard-shell .ordium-btn--outline { border-color: var(--desk-line-strong); }
+.dashboard-shell .ordium-btn--outline:not(:disabled):hover { border-color: color-mix(in srgb, var(--ordium-signal) 55%, transparent); background: color-mix(in srgb, var(--ordium-signal) 6%, transparent); }
+
+.dashboard-shell .ordium-btn--danger { border-color: color-mix(in srgb, var(--ordium-danger) 34%, transparent); }
+
+.ordium-btn-icon { display: inline-flex; transition: transform 220ms var(--desk-ease, ease-out); }
+.ordium-btn:not(:disabled):hover .ordium-btn-icon--end { transform: translateX(3px); }
+[dir="rtl"] .ordium-btn:not(:disabled):hover .ordium-btn-icon--end { transform: translateX(-3px); }
+
+/* Hand-written buttons and links in the pages pick up the same press and shape. */
+.dashboard-content button:not(.ordium-btn):not(:disabled):active { transform: scale(.98); }
+.dashboard-shell button[class*="bg-[var(--ordium-accent-fill)]"],
+.dashboard-shell button[class*="bg-[#22d3ee]"],
+.dashboard-shell button[class*="bg-[#22d3ee]"] {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 1px 2px rgba(0, 0, 0, .4);
+}
+.dashboard-content :is(.rounded-2xl, .rounded-3xl) { border-radius: 14px; }
+.dashboard-content :is(.rounded-xl, .rounded-lg) { border-radius: 10px; }
+
+/* ================= Data ================= */
+
+.ordium-metric-value {
+  font-size: clamp(1.5rem, 1.15rem + 1.1vw, 2.125rem);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -.025em;
+  font-variant-numeric: tabular-nums;
+}
+[dir="rtl"] .ordium-metric-value { letter-spacing: 0; }
+.dashboard-shell .ordium-metric { transition: background-color 200ms ease; }
+.dashboard-content .grid > .ordium-metric:hover { background-color: rgba(148, 163, 184, .035); }
+
+/* Decision and status marks: a tinted capsule, no outline. */
+.ordium-badge {
+  border-color: transparent;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.dashboard-content thead tr {
+  font-family: inherit;
+  text-transform: none;
+  background: transparent;
+}
+.dashboard-content thead th {
+  padding-block: .75rem;
+  border-bottom: 1px solid var(--desk-line);
+  white-space: nowrap;
+  background: rgba(148, 163, 184, .03);
+}
+.dashboard-content tbody td { padding-block: .875rem; }
+.dashboard-content tbody tr[class*="cursor-pointer"]:hover td:first-child { color: var(--ordium-signal); }
+.dashboard-content tbody tr td { transition: color 140ms ease; }
+
+/* Empty and loading states sit on the surface instead of inside a dashed box. */
+.ordium-empty { border: 0; background: transparent; }
+.ordium-empty-icon {
+  border-radius: 50%;
+  border: 1px solid var(--desk-line-strong, rgba(148, 163, 184, .24));
+  color: var(--ordium-signal);
+  background: color-mix(in srgb, var(--ordium-signal) 7%, transparent);
+}
+.ordium-empty-icon svg { width: 1.375rem; height: 1.375rem; }
+
+.ordium-loader { display: inline-flex; align-items: center; gap: .25rem; height: 1.75rem; }
+.ordium-loader i {
+  width: .1875rem;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--ordium-signal);
+  animation: desk-scan 1.1s ease-in-out infinite;
+}
+.ordium-loader i:nth-child(2) { animation-delay: .1s; }
+.ordium-loader i:nth-child(3) { animation-delay: .2s; background: var(--ordium-accent-strong); }
+.ordium-loader i:nth-child(4) { animation-delay: .3s; background: var(--ordium-accent); }
+.ordium-loader i:nth-child(5) { animation-delay: .4s; background: var(--ordium-accent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-page-enter .dashboard-content > *,
+  .ordium-metric-value,
+  .dashboard-content tbody tr,
+  .dashboard-content :is(.h-1, .h-1\.5, .h-2, .h-2\.5).rounded-full.overflow-hidden > div,
+  .ordium-loader i { animation: none; }
+  .ordium-btn, .ordium-btn-icon { transition: none; }
+}
+
+/* ================= One page-header language everywhere ================= */
+
+.dashboard-page-heading.is-stacked { display: block; }
+.dashboard-page-heading h2 { font-family: inherit; }
+.dashboard-page-heading h2 svg { display: none; }
+
+/* Pages that used a boxed hero (rules, simulator) now open the same way as the rest. */
+.dashboard-hero {
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--desk-line);
+}
+.dashboard-hero::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  bottom: -1px;
+  width: 3rem;
+  height: 1px;
+  background: var(--ordium-signal);
+}
+.dashboard-hero > .absolute { display: none; }
+.dashboard-hero h2 {
+  font-size: clamp(1.375rem, 1.1rem + 1vw, 1.875rem);
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -.02em;
+}
+[dir="rtl"] .dashboard-hero h2 { line-height: 1.5; letter-spacing: 0; }
+.dashboard-hero h2 ~ p, .dashboard-hero p[class*="max-w-2xl"] { font-size: .875rem; line-height: 1.7; }
+.dashboard-hero .w-11.h-11 { display: none; }
+
+/* Tiles of figures join into the same instrument strip as MetricCard. */
+.dashboard-content .grid:has(> .ordium-metric):not(:has(> :not(.ordium-metric))) > .ordium-metric.dashboard-panel {
+  background: transparent !important;
+}
+.ordium-metric.dashboard-panel > [class*="text-2xl"] {
+  font-size: clamp(1.5rem, 1.15rem + 1.1vw, 2.125rem);
+  font-weight: 600;
+  line-height: 1.15;
+  animation: desk-value 620ms 160ms var(--desk-ease) both;
+}
+
+/* ================= Segmented filters and tabs ================= */
+
+.dashboard-content [role="tablist"].rounded-xl {
+  border-color: var(--desk-line);
+  border-radius: 12px;
+  background: transparent;
+}
+.dashboard-content [role="tablist"].rounded-xl [role="tab"] {
+  border-radius: 9px;
+  font-weight: 500;
+  transition: color 160ms ease, background-color 200ms ease, box-shadow 200ms ease;
+}
+.dashboard-content [role="tablist"].rounded-xl [role="tab"]:not([aria-selected="true"]):hover { background: var(--desk-hover); }
+.dashboard-content [role="tablist"].rounded-xl [role="tab"][aria-selected="true"] {
+  font-weight: 600;
+  color: var(--ordium-text);
+  background: color-mix(in srgb, var(--ordium-accent) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ordium-accent) 34%, transparent);
+}
+
+/* ================= Drawers and dialogs: floating sheets like the workspace ================= */
+
+.ordium-drawer-backdrop,
+.ordium-command-scrim { backdrop-filter: none; }
+
+.ordium-drawer-panel {
+  font-family: 'Geist', 'IBM Plex Sans Arabic', 'Cairo', sans-serif;
+  background: var(--ordium-surface);
+}
+.ordium-drawer-panel .font-mono { font-family: 'Geist Mono', 'JetBrains Mono', 'IBM Plex Sans Arabic', monospace; letter-spacing: 0; }
+.ordium-drawer-panel #ordium-drawer-title { font-family: inherit; font-size: 1rem; font-weight: 650; }
+
+@media (min-width: 640px) {
+  .ordium-drawer-panel {
+    margin: .5rem;
+    border: 1px solid rgba(148, 163, 184, .2);
+    border-radius: 1.125rem;
+    overflow: hidden;
+    box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .7);
+  }
+}
+
+.ordium-drawer-panel [role="tab"] { transition: color 160ms ease, border-color 200ms ease; }
+.ordium-drawer-panel .ordium-badge, .ordium-drawer-panel .ordium-btn { font-family: inherit; }
+
+@keyframes desk-drawer-ltr { from { opacity: 0; transform: translateX(-2.5rem); } }
+@keyframes desk-drawer-rtl { from { opacity: 0; transform: translateX(2.5rem); } }
+.ordium-drawer-panel.ordium-drawer-from-left { animation: desk-drawer-ltr 360ms cubic-bezier(.16, 1, .3, 1) both; }
+.ordium-drawer-panel.ordium-drawer-from-right { animation: desk-drawer-rtl 360ms cubic-bezier(.16, 1, .3, 1) both; }
+
+/* Notices keep their meaning colour but lose the heavy tinted box. */
+.dashboard-content [role="alert"][class*="bg-red-500"] { background: color-mix(in srgb, var(--ordium-danger) 5%, transparent); border-color: color-mix(in srgb, var(--ordium-danger) 24%, transparent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ordium-drawer-panel.ordium-drawer-from-left, .ordium-drawer-panel.ordium-drawer-from-right, .ordium-metric.dashboard-panel > [class*="text-2xl"] { animation: none; }
+}
+
+/* ================= Phone ================= */
+
+@keyframes desk-sheet-up { from { transform: translateY(100%); } }
+
+@media (max-width: 1023.98px) {
+  /* "More" opens as a bottom sheet within thumb reach, pages laid out as a two-column grid. */
+  .ordium-mobile-drawer {
+    position: fixed !important;
+    inset-inline: 0;
+    top: auto;
+    bottom: 0;
+    width: 100%;
+    max-width: 36rem;
+    margin-inline: auto;
+    height: auto !important;
+    max-height: 88dvh !important;
+    animation: desk-sheet-up 380ms cubic-bezier(.16, 1, .3, 1) both !important;
+  }
+  .ordium-mobile-drawer .ordium-sidebar {
+    width: 100%;
+    height: auto;
+    max-height: 88dvh;
+    border: 1px solid rgba(148, 163, 184, .2) !important;
+    border-bottom: 0 !important;
+    border-radius: 1.25rem 1.25rem 0 0;
+    background: var(--ordium-surface) !important;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .ordium-mobile-drawer .ordium-sidebar::before {
+    content: "";
+    flex-shrink: 0;
+    width: 2.25rem;
+    height: .25rem;
+    margin: .5rem auto 0;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, .3);
+  }
+  .ordium-mobile-drawer .ordium-sidebar-brand { min-height: 3rem; padding-block: 0; }
+  .ordium-mobile-drawer .ordium-sidebar-nav { padding: .25rem .75rem .75rem; }
+  .ordium-mobile-drawer .ordium-nav-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .375rem; }
+  .ordium-mobile-drawer .ordium-nav-group + .ordium-nav-group { margin-top: .625rem; }
+  .ordium-mobile-drawer .ordium-nav-label { grid-column: 1 / -1; min-height: 0; padding-bottom: 0; }
+  .ordium-mobile-drawer .ordium-sidebar .ordium-nav-item {
+    min-height: 3rem;
+    padding-inline: .75rem;
+    border: 1px solid var(--desk-line, rgba(148, 163, 184, .12));
+    background: rgba(148, 163, 184, .035);
+  }
+  .ordium-mobile-drawer .ordium-sidebar .ordium-nav-item[aria-current="page"] {
+    border-color: color-mix(in srgb, var(--ordium-accent) 40%, transparent);
+    background: color-mix(in srgb, var(--ordium-accent) 16%, transparent);
+  }
+  .ordium-mobile-drawer .ordium-sidebar-foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .375rem; align-items: center; padding: .75rem; }
+  .ordium-mobile-drawer .ordium-sidebar-lang { padding-inline: .5rem; }
+
+  /* Tab bar: the current page gets a filled capsule behind its icon. */
+  .ordium-tabbar-item svg { box-sizing: content-box; padding: .1875rem .875rem; border-radius: 999px; transition: background-color 200ms ease, color 200ms ease; }
+  .ordium-tabbar-item[aria-current="page"] svg { background: color-mix(in srgb, var(--ordium-accent) 22%, transparent); }
+  .ordium-tabbar-item:active svg { transform: scale(.92); }
+  .ordium-tabbar-item:active { background: transparent; }
+}
+
+@media (max-width: 767.98px) {
+  /* Filters and tabs stay on one line and scroll sideways instead of stacking. */
+  .dashboard-content [role="tablist"].rounded-xl {
+    display: flex;
+    flex-wrap: nowrap;
+    width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+  .dashboard-content [role="tablist"].rounded-xl::-webkit-scrollbar { display: none; }
+  .dashboard-content [role="tablist"].rounded-xl [role="tab"] {
+    flex: 1 0 auto;
+    justify-content: center;
+    white-space: nowrap;
+    scroll-snap-align: center;
+  }
+}
+
+@media (max-width: 639.98px) {
+  .dashboard-shell .dashboard-content { padding: 1rem; }
+  .dashboard-content.space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top: 1.125rem; }
+
+  .dashboard-page-heading { gap: .875rem; padding-bottom: 1rem; border-radius: 0; }
+  .dashboard-page-heading h2, .dashboard-hero h2 { font-size: 1.375rem; }
+  .dashboard-page-heading p { font-size: .8125rem; line-height: 1.65; }
+
+  /* Header actions share one row instead of stacking full-width. */
+  .dashboard-page-heading > :last-child:not(:first-child) { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .dashboard-page-heading > :last-child:not(:first-child) :is(button, a) { flex: 1 1 8.5rem; width: auto; min-width: 0; }
+
+  .dashboard-shell .dashboard-topbar { min-height: 3.5rem; }
+  .dashboard-content .dashboard-panel { border-radius: 12px; }
+
+  /* Larger, calmer touch feedback. */
+  .dashboard-content :is(button, a, [role="tab"]) { -webkit-tap-highlight-color: transparent; }
+  .dashboard-content :is(input, select, textarea) { font-size: 1rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ordium-mobile-drawer { animation: none !important; }
+}
+
+/* ================= Confirmation queue ================= */
+
+/* Approved size for the workspace's actions: 44px, 15px semibold, even with a fine pointer. */
+.dashboard-shell .confirmation-btn.ordium-btn { min-height: 2.75rem; font-size: 15px; font-weight: 600; padding-inline: 1.25rem; }
+
+.confirmation-queue-grid {
+  display: grid;
+  grid-template-columns: 2fr 1.4fr 1.2fr 1fr .9fr 1.3fr;
+  gap: 1rem;
+}
+
+/* Tabs inside a page («الشحن», «القواعد»): the strip sits close above the page it switches. */
+.dashboard-content.page-tabs-bar { padding-bottom: 0; }
+.page-tabs-bar + [id$="-panel"] > .dashboard-content { padding-top: 1.25rem; }
+/* Each tab draws its own focus ring; the scrolling strip itself needs none. */
+.dashboard-content .page-tabs:focus-within { outline: none; }
+
+/* Brand logo image: no tile behind the real mark. */
+.ordium-sidebar .ordium-brand-mark.ordium-brand-logo {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.ordium-sidebar .ordium-brand-mark.ordium-brand-logo img { width: 100%; height: 100%; object-fit: contain; display: block; }

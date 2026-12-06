@@ -27,7 +27,7 @@ export const RiskBadge: React.FC<RiskBadgeProps> = ({ decision = 'ALLOW', size =
   const sizeClasses = { sm: 'text-xs px-2 py-0.5 gap-1', md: 'text-xs px-2.5 py-1 gap-1.5', lg: 'text-sm px-3.5 py-1.5 gap-2' };
   const iconSizes = { sm: 'w-3 h-3', md: 'w-3.5 h-3.5', lg: 'w-4 h-4' };
   return (
-    <span className={`inline-flex items-center font-semibold rounded-md border whitespace-nowrap ${style.className} ${sizeClasses[size]}`}>
+    <span data-decision={decision} className={`ordium-badge inline-flex items-center font-semibold rounded-md border whitespace-nowrap ${style.className} ${sizeClasses[size]}`}>
       {showIcon && <Icon className={iconSizes[size]} aria-hidden="true" />}
       <span>{t(style.key, style.fallback)}</span>
     </span>

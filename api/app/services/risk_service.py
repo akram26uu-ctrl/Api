@@ -1,11 +1,19 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, fields as dataclass_fields
+from datetime import datetime, timedelta, timezone
 import time
 
 from app.utils.json import to_json_safe
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.risk_config import DEFAULT_RISK_PROFILE
+from app.core.risk_config import (
+    DEFAULT_RISK_PROFILE,
+    REASSESS_BUDGET_SECONDS,
+    REASSESS_HORIZON_HOURS,
+    REASSESS_MAX_ORDERS,
+    REASSESS_OUTCOME_HORIZON_DAYS,
+    is_mobile_network,
+)
 from app.models.enums import RiskDecision, RiskEventType
 from app.models.order import Order
 from app.models.risk_assessment import RiskAssessment
@@ -73,6 +81,7 @@ SCORE_GROUPS: dict[str, frozenset[RiskEventType]] = {
     "typed_data": frozenset({
         RiskEventType.LOW_QUALITY_IDENTITY,
         RiskEventType.SUSPICIOUS_PHONE_NUMBER,
+        RiskEventType.ADDRESS_UNVERIFIED,
     }),
     # Three views of "this IP is shared/busy".
     "shared_ip": frozenset({
@@ -91,14 +100,58 @@ TRUST_SUPPRESSED: frozenset[RiskEventType] = frozenset({
     RiskEventType.NEW_DEVICE,
     # Delivered, paid orders prove the number is real.
     RiskEventType.SUSPICIOUS_PHONE_NUMBER,
+    # They already received their parcels there.
+    RiskEventType.REMOTE_DELIVERY_ZONE,
+    RiskEventType.ADDRESS_UNVERIFIED,
+    # The stronger, merchant-local proof replaces the cross-merchant one.
+    RiskEventType.GLOBAL_PHONE_TRUST,
 })
+
+# Signals that tie orders together or measure a burst. Only these make it
+# worth scoring the earlier linked orders again; a signal about this order
+# alone (a VPN, an unusual basket) says nothing new about them.
+REASSESS_TRIGGERS: frozenset[RiskEventType] = (
+    SCORE_GROUPS["identity_reuse"]
+    | SCORE_GROUPS["velocity"]
+    | SCORE_GROUPS["shared_ip"]
+    | frozenset({
+        RiskEventType.IDENTITY_CLUSTER_RISK,
+        RiskEventType.STRONG_IDENTITY_COMBINATION,
+        RiskEventType.HIGH_CANCEL_RATE,
+        RiskEventType.UNANSWERED_CONFIRMATIONS,
+    })
+)
+
+# Judged from the raw text the buyer typed, which is not stored.
+TYPED_INPUT_SIGNALS: frozenset[RiskEventType] = frozenset({RiskEventType.LOW_QUALITY_IDENTITY})
 
 _UNSET = object()
 
 
+@dataclass
+class _Evaluation:
+    profile: RiskProfile
+    events: list[RiskEvent]
+    score: int
+    decision: RiskDecision
+    graph_summary: dict
+    business_context: dict
+    caps_applied: dict
+    network_result: NetworkIntelResult | None
+
+
+@dataclass
+class Reassessment:
+    """An earlier order whose score was raised by a later one."""
+    order: Order
+    previous_score: int
+    previous_decision: RiskDecision
+    result: RiskResult
+
+
 class RiskService:
-    MODEL_VERSION = "rules-v8"
-    RULES_VERSION = "2026-11-first-order-signals-v8"
+    MODEL_VERSION = "rules-v10"
+    RULES_VERSION = "2026-11-burst-and-reach-v10"
     SCORE_GROUP_CAPS: dict[str, int] = {"network": 35, "identity_reuse": 45, "velocity": 22, "shared_ip": 30, "typed_data": 30}
 
     def __init__(
@@ -283,6 +336,9 @@ class RiskService:
             low_quality_identity_score=defaults.low_quality_identity_score,
             suspicious_phone_score=defaults.suspicious_phone_score,
             address_location_mismatch_score=defaults.address_location_mismatch_score,
+            remote_wilaya_score=defaults.remote_wilaya_score,
+            unanswered_confirmation_score=defaults.unanswered_confirmation_score,
+            unverified_address_score=defaults.unverified_address_score,
 
             review_threshold=defaults.review_threshold,
             reject_threshold=defaults.reject_threshold,
@@ -313,6 +369,60 @@ class RiskService:
         if not ip_address:
             return None
         return self.network_provider.lookup(ip_address)
+
+    def _phone_list_event(self, order: Order, events: list[RiskEvent], profile) -> RiskEvent | None:
+        """The merchant's own block/trust decision for this phone, as one more
+        explained signal. Its impact moves the score exactly to the maximum
+        (block) or to 0 (trust), so stored events replay to the same decision
+        in backtests; the other signals stay visible next to it."""
+        if order.phone_identifier_id is None:
+            return None
+        from app.models.phone_identifier import PhoneIdentifier
+        from app.models.phone_list_entry import PhoneListEntry
+
+        entry = (
+            self.db.query(PhoneListEntry)
+            .join(PhoneIdentifier, PhoneIdentifier.phone == PhoneListEntry.phone)
+            .filter(PhoneIdentifier.id == order.phone_identifier_id, PhoneListEntry.merchant_id == order.merchant_id)
+            .first()
+        )
+        if entry is None:
+            return None
+        provisional, _ = self._apply_group_caps(events)
+        if entry.list_type == "block":
+            return RiskEvent(
+                event_type=RiskEventType.PHONE_BLOCKLISTED,
+                score_impact=max(int(profile.max_score) - provisional, 0),
+                event_data={"list_entry_id": str(entry.id), "note": entry.note, "score_before": provisional},
+            )
+        return RiskEvent(
+            event_type=RiskEventType.PHONE_TRUSTLISTED,
+            score_impact=-max(provisional, 0),
+            event_data={"list_entry_id": str(entry.id), "note": entry.note, "score_before": provisional},
+        )
+
+    @staticmethod
+    def _apply_duplicate_review_floor(events: list[RiskEvent], score: int, profile) -> int:
+        """A repeated order is never shipped automatically.
+
+        The same phone ordering the same total again within minutes is, in
+        cash on delivery, almost always a double submission; shipping both
+        means a refused parcel. The duplicate signal is lifted just enough to
+        reach the review threshold, so the merchant decides. The lift is
+        stored on the event itself (it is outside every score group), so a
+        backtest replaying the stored impacts reaches the same decision.
+        A weight of 0 still disables the signal: no event, no floor.
+        """
+        duplicate = next(
+            (event for event in events if event.event_type == RiskEventType.DUPLICATE_ORDER_PATTERN), None,
+        )
+        threshold = int(getattr(profile, "review_threshold", 50) or 50)
+        if duplicate is None or score >= threshold:
+            return score
+        lift = threshold - score
+        duplicate.score_impact += lift
+        duplicate.event_data = {**(duplicate.event_data or {}), "review_floor": True, "review_floor_lift": lift}
+        return threshold
 
     @classmethod
     def _apply_group_caps(cls, events: list[RiskEvent]) -> tuple[int, dict[str, dict[str, int]]]:
@@ -358,21 +468,20 @@ class RiskService:
             return RiskDecision.REVIEW.value
         return RiskDecision.ALLOW.value
 
-    def assess_order(
+    def _evaluate(
         self,
         order: Order,
-        network_result: NetworkIntelResult | None | object = _UNSET,
+        network_result: NetworkIntelResult | None,
         submitted_address: str | None = None,
-    ) -> RiskResult:
-        started_at = time.perf_counter()
+        preserved_events: list[RiskEvent] | None = None,
+    ) -> "_Evaluation":
+        """Run every rule for ``order`` against the current data. No writes
+        except creating the merchant's default profile."""
         profile = self._get_or_create_profile(
             order.merchant_id,
         )
 
         events: list[RiskEvent] = []
-
-        if network_result is _UNSET:
-            network_result = self.lookup_network(order.ip_address)
 
         business_context = self.business_context_service.build(
             order,
@@ -384,6 +493,8 @@ class RiskService:
         rules = RiskRules(
             order_repository=self.order_repository,
             profile=profile,
+            # preserved_events is only given when an earlier order is re-scored.
+            look_ahead=preserved_events is not None,
         )
 
         rule_results = rules.evaluate_all(
@@ -399,20 +510,43 @@ class RiskService:
             if result.event is not None:
                 events.append(result.event)
 
+        if preserved_events is not None:
+            # Signals judged from what the buyer typed cannot be recomputed
+            # later (the raw text is not stored): keep the original verdict.
+            events = [e for e in events if e.event_type not in TYPED_INPUT_SIGNALS]
+            events.extend(
+                RiskEvent(event_type=e.event_type, score_impact=e.score_impact, event_data=e.event_data)
+                for e in preserved_events
+                if e.event_type in TYPED_INPUT_SIGNALS
+            )
+
+        def phone_only_cancel_rate(event: RiskEvent) -> bool:
+            # Refusals by other names on a shared phone, not by this customer.
+            return (
+                event.event_type is RiskEventType.HIGH_CANCEL_RATE
+                and (event.event_data or {}).get("history_scope") == "phone"
+            )
+
         if any(event.event_type is RiskEventType.TRUSTED_CUSTOMER_HISTORY for event in events):
-            suppressed = sorted(e.event_type.value for e in events if e.event_type in TRUST_SUPPRESSED)
-            events = [e for e in events if e.event_type not in TRUST_SUPPRESSED]
+            # A proven buyer is not blamed for someone else's orders on the
+            # same number either.
+            dropped = [e for e in events if e.event_type in TRUST_SUPPRESSED or phone_only_cancel_rate(e)]
+            suppressed = sorted(e.event_type.value for e in dropped)
+            events = [e for e in events if e not in dropped]
             for event in events:
                 if event.event_type is RiskEventType.TRUSTED_CUSTOMER_HISTORY:
                     event.event_data = {**(event.event_data or {}), "suppressed_signals": suppressed}
 
-        event_types = {event.event_type for event in events}
+        # The combination means "this buyer's own bad record on a heavily
+        # reused phone and device"; phone-only history is the same fact as the
+        # reuse signals and must not be counted again.
+        event_types = {event.event_type for event in events if not phone_only_cancel_rate(event)}
 
         if {
             RiskEventType.HIGH_CANCEL_RATE,
             RiskEventType.PHONE_REUSED,
             RiskEventType.DEVICE_REUSED,
-        }.issubset(event_types):
+        }.issubset(event_types) and profile.strong_identity_combination_score != 0:
             events.append(
                 RiskEvent(
                     event_type=RiskEventType.STRONG_IDENTITY_COMBINATION,
@@ -430,6 +564,7 @@ class RiskService:
         if (
             graph_summary.get("identity_cluster_size", 0)
             >= profile.identity_cluster_threshold
+            and profile.identity_cluster_score != 0
         ):
             events.append(
                 RiskEvent(
@@ -444,12 +579,43 @@ class RiskService:
                 )
             )
 
+        list_event = self._phone_list_event(order, events, profile)
+        if list_event is not None:
+            events.append(list_event)
+
         score, caps_applied = self._apply_group_caps(events)
+        score = self._apply_duplicate_review_floor(events, score, profile)
         score = max(0, min(score, profile.max_score))
 
         decision = self._get_decision(
             score,
             profile,
+        )
+
+        return _Evaluation(
+            profile=profile,
+            events=events,
+            score=score,
+            decision=decision,
+            graph_summary=graph_summary,
+            business_context=business_context,
+            caps_applied=caps_applied,
+            network_result=network_result,
+        )
+
+    def assess_order(
+        self,
+        order: Order,
+        network_result: NetworkIntelResult | None | object = _UNSET,
+        submitted_address: str | None = None,
+    ) -> RiskResult:
+        started_at = time.perf_counter()
+        if network_result is _UNSET:
+            network_result = self.lookup_network(order.ip_address)
+        evaluation = self._evaluate(order, network_result, submitted_address)
+        profile, events, score, decision = evaluation.profile, evaluation.events, evaluation.score, evaluation.decision
+        graph_summary, business_context, caps_applied = (
+            evaluation.graph_summary, evaluation.business_context, evaluation.caps_applied,
         )
 
         assessment = RiskAssessment(
@@ -477,6 +643,10 @@ class RiskService:
 
         self.db.flush()
 
+        # Learned model: frozen features + silent estimate. Never changes the decision.
+        from app.services.ml.scorer import record_order_features
+        record_order_features(self.db, order, events, score, decision.value)
+
         self.db.add(
             RiskFeatureSnapshot(
                 risk_assessment_id=assessment.id,
@@ -501,6 +671,139 @@ class RiskService:
             events=events,
             graph_summary=graph_summary,
         )
+
+    @staticmethod
+    def _network_from_snapshot(order: Order, snapshot: RiskFeatureSnapshot | None) -> NetworkIntelResult | None:
+        """The provider's answer stored with the first assessment (no second
+        paid lookup, and no external call inside the order transaction)."""
+        data = (snapshot.features or {}).get("network") if snapshot is not None else None
+        if not isinstance(data, dict) or not order.ip_address:
+            return None
+        known = {f.name for f in dataclass_fields(NetworkIntelResult)} - {"ip_address"}
+        return NetworkIntelResult(ip_address=order.ip_address, **{k: v for k, v in data.items() if k in known})
+
+    def reassess_related(self, order: Order, result: RiskResult) -> list["Reassessment"]:
+        """Score again the earlier open orders linked to ``order``.
+
+        A burst (ten orders in a minute, several names on one phone) is only
+        visible from its later orders; without this the first ones keep the
+        clean score they got when nothing had happened yet. Only raises a
+        score: an order is never made to look safer after the fact.
+        """
+        if not any(event.score_impact > 0 and event.event_type in REASSESS_TRIGGERS for event in result.events):
+            return []
+        network = self._network_from_snapshot(order, result.assessment.feature_snapshot)
+        related = self.order_repository.related_open_orders(
+            order,
+            since=order.created_at - timedelta(hours=REASSESS_HORIZON_HOURS),
+            limit=REASSESS_MAX_ORDERS,
+            # A mobile-carrier IP joins unrelated subscribers.
+            include_ip=not is_mobile_network(network),
+        )
+        return self._reassess(related, order, trigger="order")
+
+    def reassess_after_outcome(self, order: Order) -> list["Reassessment"]:
+        """A refused, returned or fake order changes what is known about its
+        phone, device and address: score the open orders that share them again,
+        while their parcels can still be held."""
+        related = self.order_repository.related_open_orders(
+            order,
+            since=datetime.now(timezone.utc) - timedelta(days=REASSESS_OUTCOME_HORIZON_DAYS),
+            limit=REASSESS_MAX_ORDERS,
+            # Days apart, a shared IP is no longer a link.
+            include_ip=False,
+        )
+        return self._reassess(related, order, trigger="outcome")
+
+    def _reassess(self, related: list[Order], order: Order, trigger: str) -> list["Reassessment"]:
+        changed: list[Reassessment] = []
+        deadline = time.perf_counter() + REASSESS_BUDGET_SECONDS
+        for earlier in related:
+            if time.perf_counter() > deadline:
+                break
+            assessment = self.assessment_repository.get_latest_for_order(earlier.id)
+            if assessment is None:
+                continue
+            # Two new orders can reach the same earlier order through different
+            # identifiers: take its row lock and read the committed state, so
+            # the second one compares against the first one's result.
+            self.db.expire(assessment)
+            assessment = (
+                self.db.query(RiskAssessment)
+                .filter(RiskAssessment.id == assessment.id)
+                .with_for_update()
+                .populate_existing()
+                .one()
+            )
+            snapshot = assessment.feature_snapshot
+            evaluation = self._evaluate(
+                earlier,
+                self._network_from_snapshot(earlier, snapshot),
+                preserved_events=list(assessment.events),
+            )
+            # Compare with the rules' own last score: an AI verdict may have
+            # lowered the stored one, and that alone is not new evidence.
+            # Raise-only, against both the rules' own last score and an active
+            # AI verdict: an AI escalation is never undone by the rules, and an
+            # AI de-escalation is not undone by unchanged evidence.
+            ai_summary = ((snapshot.features or {}).get("ai_review") or {}) if snapshot is not None else {}
+            baseline = ai_summary.get("rules_score", assessment.score) if ai_summary.get("mode") == "active" else assessment.score
+            if evaluation.score <= baseline or evaluation.score <= assessment.score:
+                continue
+            previous_score, previous_decision = assessment.score, assessment.decision
+            assessment.score = evaluation.score
+            assessment.decision = evaluation.decision
+            assessment.model_version = self.MODEL_VERSION
+            assessment.rules_version = self.RULES_VERSION
+            assessment.risk_profile_version = evaluation.profile.version
+            assessment.events = evaluation.events  # old events are deleted as orphans
+            stored = (snapshot.features or {}) if snapshot is not None else {}
+            history = list(stored.get("reassessments", []))
+            # What the engine said when the order arrived, kept for calibration.
+            original = stored.get("original_assessment") or {
+                "score": previous_score, "decision": previous_decision.value,
+            }
+            history.append({
+                "triggered_by_order_id": str(order.id),
+                "trigger": trigger,
+                "previous_score": previous_score,
+                "previous_decision": previous_decision.value,
+                "score": evaluation.score,
+                "decision": evaluation.decision.value,
+            })
+            features = {
+                **self._build_feature_snapshot(
+                    order=earlier,
+                    network_result=evaluation.network_result,
+                    events=evaluation.events,
+                    graph_summary=evaluation.graph_summary,
+                    business_context=evaluation.business_context,
+                    caps_applied=evaluation.caps_applied,
+                ),
+                "reassessments": history[-20:],
+                "original_assessment": original,
+            }
+            if snapshot is None:
+                assessment.feature_snapshot = RiskFeatureSnapshot(
+                    schema_version="features-business-context-v3",
+                    features=features,
+                )
+            else:
+                snapshot.features = features
+            self.db.flush()
+            changed.append(Reassessment(
+                order=earlier,
+                previous_score=previous_score,
+                previous_decision=previous_decision,
+                result=RiskResult(
+                    score=evaluation.score,
+                    decision=evaluation.decision,
+                    assessment=assessment,
+                    events=evaluation.events,
+                    graph_summary=evaluation.graph_summary,
+                ),
+            ))
+        return changed
 
     @staticmethod
     def _build_feature_snapshot(

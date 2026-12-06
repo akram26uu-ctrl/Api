@@ -25,9 +25,9 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
 }) => {
   return (
     <div
-      className={`flex flex-col items-center justify-center p-8 sm:p-12 text-center rounded-2xl border border-dashed border-white/[0.12] bg-[var(--ordium-surface-raised)]/45 ${className}`}
+      className={`ordium-empty flex flex-col items-center justify-center p-8 sm:p-12 text-center rounded-2xl border border-dashed border-white/[0.12] bg-[var(--ordium-surface-raised)]/45 ${className}`}
     >
-      <div className="p-3.5 mb-4 rounded-2xl bg-[var(--ordium-surface-raised)] border border-white/[0.06] text-[var(--ordium-muted)]">
+      <div className="ordium-empty-icon p-3.5 mb-4 rounded-2xl bg-[var(--ordium-surface-raised)] border border-white/[0.06] text-[var(--ordium-muted)]">
         {icon || <Inbox className="w-8 h-8" />}
       </div>
       <h3 className="text-base font-semibold text-white mb-1.5">{title}</h3>
@@ -47,8 +47,8 @@ export const LoadingState: React.FC<{ message?: string; className?: string }> = 
 }) => {
   return (
     <div className={`flex flex-col items-center justify-center p-10 sm:p-16 text-center ${className}`} role="status" aria-live="polite">
-      <Loader2 className="w-8 h-8 animate-spin text-[#817AFF] mb-4" aria-hidden="true" />
-      <span className="text-xs font-mono text-[var(--ordium-muted)]">{message}</span>
+      <span className="ordium-loader mb-5" aria-hidden="true"><i /><i /><i /><i /><i /></span>
+      <span className="text-sm text-[var(--ordium-muted)]">{message}</span>
     </div>
   );
 };

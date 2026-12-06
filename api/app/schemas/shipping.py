@@ -118,7 +118,15 @@ class ShippingRouteResponse(BaseModel):
 
 
 class ShipmentCreate(BaseModel):
-    order_id: UUID
+    # The internal order UUID, or the order number shown on the orders page (external_order_id).
+    order_id: str = Field(min_length=1, max_length=255)
+
+
+class LinkItemRequest(BaseModel):
+    """Link one order item to an inventory product (``product_id``), or create a product from it (``create``)."""
+    item_id: UUID
+    product_id: UUID | None = None
+    create: bool = False
 
 
 class DispatchFromRequest(BaseModel):

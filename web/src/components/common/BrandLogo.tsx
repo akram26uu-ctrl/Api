@@ -1,6 +1,5 @@
 /** ORDIUM brand mark: one keyboard-accessible logo used across public and auth pages. */
 import React from 'react';
-import { Cpu } from 'lucide-react';
 import { useLanguage } from '../../i18n/LanguageContext';
 
 interface BrandLogoProps {
@@ -14,10 +13,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ onClick, subtitle, compact
   const { t } = useLanguage();
   const content = (
     <>
-      <span className={`ordium-brand-mark relative ${compact ? 'w-7 h-7' : 'w-8 h-8'} rounded-lg bg-[var(--ordium-surface)] border border-white/10 flex items-center justify-center overflow-hidden shrink-0 transition-colors group-hover:border-[var(--ordium-signal)]/50`}>
-        <span aria-hidden="true" className="absolute inset-0 bg-gradient-to-br from-[var(--ordium-accent)]/30 to-[var(--ordium-signal)]/20 opacity-60 group-hover:opacity-100 transition-opacity" />
-        <Cpu aria-hidden="true" className="w-4 h-4 text-[var(--ordium-signal)] relative z-10" />
-      </span>
+      <img src="/brand/logo-mark-128.png" alt="" aria-hidden="true" width={compact ? 28 : 34} height={compact ? 28 : 34} className={`ordium-brand-mark ${compact ? 'w-7 h-7' : 'w-[34px] h-[34px]'} shrink-0 object-contain transition-transform group-hover:scale-105`} />
       <span className="flex flex-col text-start leading-none">
         <span dir="ltr" className="font-mono text-base font-extrabold tracking-wider text-white">ORDIUM</span>
         {!compact && (

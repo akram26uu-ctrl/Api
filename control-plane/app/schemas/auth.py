@@ -43,6 +43,22 @@ class ResendVerificationRequest(BaseModel):
     email: EmailStr
 
 
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+    new_password: str = Field(min_length=12, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def password_strength(cls, value: str) -> str:
+        if not any(c.isupper() for c in value) or not any(c.islower() for c in value) or not any(c.isdigit() for c in value):
+            raise ValueError("Password must contain upper, lower, and numeric characters")
+        return value
+
+
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=128)
@@ -102,6 +118,7 @@ class SessionResponse(BaseModel):
     user: UserResponse
     organization: OrganizationResponse
     role: str
+    permissions: list[str] = []
     initial_test_api_key: str | None = None
 
 

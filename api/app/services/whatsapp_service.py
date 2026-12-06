@@ -17,7 +17,7 @@ from decimal import Decimal
 
 import httpx
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -31,6 +31,7 @@ logger = logging.getLogger("ordium.whatsapp")
 
 CONFIRM_PREFIX = "c:"
 CANCEL_PREFIX = "x:"
+UNREACHABLE_KIND = "unreachable"
 # Never move a message "backwards" when Meta delivers status callbacks out of order.
 _STATUS_RANK = {"queued": 0, "processing": 1, "sent": 2, "delivered": 3, "read": 4, "replied": 5}
 # Meta error codes that will never succeed on retry (invalid recipient, not on WhatsApp,
@@ -80,6 +81,46 @@ def enqueue_for_order(db: Session, order: Order, merchant: Merchant | None, deci
     )
     db.add(message)
     db.flush()
+    return message
+
+
+def enqueue_unreachable(db: Session, order: Order, merchant: Merchant | None) -> WhatsAppMessage | None:
+    """Queue the one-time "we could not reach you" template (sent later by the worker).
+
+    Off unless WHATSAPP_UNREACHABLE_TEMPLATE is set and the merchant has WhatsApp
+    enabled. unique(order_id, kind) makes a second message impossible even if two
+    requests race; the loser's savepoint is rolled back and nothing is queued.
+    """
+    template = (settings.whatsapp_unreachable_template or "").strip()
+    if not template or merchant is None or not getattr(merchant, "whatsapp_confirmation_enabled", False):
+        return None
+    to_phone = to_whatsapp_phone(order.phone_identifier.phone if order.phone_identifier else None)
+    if to_phone is None:
+        return None
+    simulated = order.environment != "live" or not settings.whatsapp_enabled
+    try:
+        with db.begin_nested():
+            message = WhatsAppMessage(
+                order_id=order.id,
+                kind=UNREACHABLE_KIND,
+                merchant_id=order.merchant_id,
+                store_id=order.store_id,
+                environment=order.environment,
+                to_phone=to_phone,
+                template_name=template,
+                template_language=settings.whatsapp_template_language,
+                status="simulated" if simulated else "queued",
+                reply_token=secrets.token_urlsafe(24),
+                attempts=0,
+            )
+            db.add(message)
+            db.flush()
+    except IntegrityError:
+        return None
+    except SQLAlchemyError:
+        # Best effort: never fail the agent's no_answer request over this message.
+        logger.exception("could not queue WhatsApp unreachable message for order %s", order.id)
+        return None
     return message
 
 
@@ -342,8 +383,11 @@ def expire_unanswered(db: Session, now: datetime | None = None) -> int:
         .limit(200)
     ).all()
     for message in stale:
-        order = db.get(Order, message.order_id)
+        # Same row lock as the confirmation endpoint (a no-op on SQLite).
+        order = db.scalar(select(Order).where(Order.id == message.order_id).with_for_update())
         message.status = "expired"
+        if message.kind == UNREACHABLE_KIND:
+            continue  # informational message: no reply is not a new unanswered attempt
         message.reply_outcome = "no_answer"
         if order is not None:
             apply_confirmation(db, order, channel="whatsapp", outcome="no_answer",

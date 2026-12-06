@@ -10,6 +10,7 @@ import { Modal } from '../common/Modal';
 import { LoadingState, EmptyState } from '../common/EmptyState';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { Key, Plus, Copy, Check, Trash2, AlertTriangle, ShieldCheck } from 'lucide-react';
+import { usePermissions } from '../../lib/permissions';
 
 interface ApiKeysViewProps {
   environment: Environment;
@@ -17,6 +18,7 @@ interface ApiKeysViewProps {
 
 export const ApiKeysView: React.FC<ApiKeysViewProps> = ({ environment }) => {
   const { t, isRTL } = useLanguage();
+  const access = usePermissions();
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -86,7 +88,7 @@ export const ApiKeysView: React.FC<ApiKeysViewProps> = ({ environment }) => {
     <div className="dashboard-content space-y-6 sm:space-y-8">
       <section className="dashboard-page-heading">
         <div className="relative z-10 min-w-0">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold tracking-[0.12em] text-[#9d96ff] uppercase">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold tracking-[0.12em] text-[#7be3f2] uppercase">
             <ShieldCheck className="w-4 h-4" />
             <span>{t('dashboard.apikeys.eyebrow', 'إدارة الوصول')}</span>
             <span className="rounded-full border border-[var(--ordium-success)]/25 bg-[var(--ordium-success)]/10 px-2.5 py-1 text-[var(--ordium-success)] tracking-normal">
@@ -120,6 +122,8 @@ export const ApiKeysView: React.FC<ApiKeysViewProps> = ({ environment }) => {
             variant="primary"
             size="md"
             onClick={() => setIsCreateModalOpen(true)}
+            disabled={!access.isOwner}
+            title={access.isOwner ? undefined : t('dashboard.owner_only', 'يملكها صاحب الحساب فقط')}
             leftIcon={<Plus className="w-4 h-4" />}
           >
             {t('dashboard.apikeys.create_key', 'إنشاء مفتاح')}
@@ -138,9 +142,11 @@ export const ApiKeysView: React.FC<ApiKeysViewProps> = ({ environment }) => {
           <div className="p-3.5 bg-[var(--ordium-canvas)] border border-[var(--ordium-signal)]/30 rounded-xl text-[#67E8F9] font-bold break-all select-all flex items-center justify-between gap-3" dir="ltr">
             <span>{createdSecret}</span>
             <button
+              type="button"
               onClick={copySecret}
-              className="p-1.5 rounded hover:bg-white/10 text-white shrink-0"
-              title="t('dashboard.apikeys.copy', 'نسخ المفتاح')"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-white/10 text-white shrink-0"
+              title={t('dashboard.apikeys.copy', 'نسخ المفتاح')}
+              aria-label={copied ? t('dashboard.apikeys.copied', 'تم النسخ') : t('dashboard.apikeys.copy', 'نسخ المفتاح')}
             >
               {copied ? <Check className="w-4 h-4 text-[var(--ordium-success)]" /> : <Copy className="w-4 h-4" />}
             </button>
@@ -194,7 +200,7 @@ export const ApiKeysView: React.FC<ApiKeysViewProps> = ({ environment }) => {
           title={`${t('dashboard.apikeys.empty_title', 'لا توجد مفاتيح')}`}
           description={t('dashboard.apikeys.empty_desc', 'Generate an API key to begin authenticating checkout endpoints.')}
           actionText={t('dashboard.apikeys.create_key', 'إنشاء مفتاح')}
-          onAction={() => setIsCreateModalOpen(true)}
+          onAction={access.isOwner ? () => setIsCreateModalOpen(true) : undefined}
           icon={<Key className="w-8 h-8 text-[var(--ordium-muted)]" />}
         />
       ) : (

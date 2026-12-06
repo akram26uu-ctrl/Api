@@ -8,7 +8,7 @@
  * - Fully responsive with RTL support for Arabic, French, and English
  */
 
-import React, { useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import {
   Shield, Lock, Mail, Building2, User, Phone, Globe, ShoppingBag,
   CheckCircle2, ArrowRight, ArrowLeft, Eye, EyeOff, Info, RefreshCw, MapPin, Check, X
@@ -17,6 +17,7 @@ import { Button } from '../common/Button';
 import { BrandLogo } from '../common/BrandLogo';
 import { FormAlert } from '../common/FormAlert';
 import { LanguageSwitcher } from '../common/LanguageSwitcher';
+import { GoogleSignIn, googleErrorMessage } from '../common/GoogleSignIn';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { bidiIsolate } from '../marketing/Bidi';
 import { authApi } from '../../lib/api/auth';
@@ -26,6 +27,8 @@ import { ALGERIAN_WILAYAS, ECOMMERCE_PLATFORMS, MONTHLY_VOLUME_OPTIONS, BUSINESS
 interface RegisterPageProps {
   onNavigate: (path: string) => void;
   onLaunchConsole?: () => void;
+  /** After Google: email comes from Google, no password, only the store details are asked. */
+  googleSignup?: boolean;
 }
 
 type FieldName = 'firstName' | 'lastName' | 'email' | 'organization' | 'password' | 'confirmPassword' | 'terms';
@@ -51,7 +54,7 @@ const FieldLabel: React.FC<{ htmlFor: string; required?: boolean; children: Reac
   </label>
 );
 
-export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate, onLaunchConsole }) => {
+export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate, onLaunchConsole, googleSignup = false }) => {
   const { t, language, isRTL } = useLanguage();
   const uid = useId();
   const fid = (name: string) => `${uid}-${name}`;
@@ -85,6 +88,22 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate, onLaunch
   const [isResendingVerification, setIsResendingVerification] = useState(false);
   const [verificationResendMessage, setVerificationResendMessage] = useState('');
   const [verificationResendError, setVerificationResendError] = useState(false);
+  const [googleState, setGoogleState] = useState<'loading' | 'ready' | 'expired'>(googleSignup ? 'loading' : 'ready');
+
+  useEffect(() => {
+    if (!googleSignup) return;
+    let active = true;
+    authApi.googlePending()
+      .then(profile => {
+        if (!active) return;
+        setEmail(profile.email);
+        setFirstName(current => current || profile.first_name);
+        setLastName(current => current || profile.last_name);
+        setGoogleState('ready');
+      })
+      .catch(() => { if (active) setGoogleState('expired'); });
+    return () => { active = false; };
+  }, [googleSignup]);
 
   // The same rules the submit handler enforces, shown live as a checklist.
   const passwordRules = useMemo(() => [
@@ -131,12 +150,41 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate, onLaunch
     if (!email.trim()) return fail('email', t('auth.errors.email_required', 'Email address is required.'));
     if (!EMAIL_PATTERN.test(email.trim())) return fail('email', t('auth.errors.email_invalid', 'Please enter a valid work email address.'));
     if (!organization.trim()) return fail('organization', t('auth.errors.organization_required', 'Store or company name is required.'));
-    if (!password) return fail('password', t('auth.errors.password_required', 'Password is required.'));
-    if (!meetsPolicy) return fail('password', t('auth.errors.password_policy', 'Password must be at least 12 characters and include uppercase, lowercase, and numeric characters.'));
-    if (password !== confirmPassword) return fail('confirmPassword', t('auth.errors.password_mismatch', 'Passwords do not match.'));
+    if (!googleSignup) {
+      if (!password) return fail('password', t('auth.errors.password_required', 'Password is required.'));
+      if (!meetsPolicy) return fail('password', t('auth.errors.password_policy', 'Password must be at least 12 characters and include uppercase, lowercase, and numeric characters.'));
+      if (password !== confirmPassword) return fail('confirmPassword', t('auth.errors.password_mismatch', 'Passwords do not match.'));
+    }
     if (!agreedToTerms) return fail('terms', t('auth.errors.terms_required', 'You must accept the Terms of Service and Privacy Policy to continue.'));
 
     setIsLoading(true);
+    if (googleSignup) {
+      try {
+        await authApi.googleComplete({
+          organization: organization.trim(),
+          first_name: firstName.trim(),
+          last_name: lastName.trim(),
+          phone: phone ? `+213${phone.replace(/\D/g, '')}` : undefined,
+          country: 'Algeria',
+          wilaya: wilaya || undefined,
+          city: city.trim() || undefined,
+          website_url: websiteUrl.trim() || undefined,
+          business_type: businessType,
+          ecommerce_platform: platform,
+          monthly_orders: monthlyVolume,
+          primary_market: primaryMarket,
+        });
+        // The account and its session now exist: go straight to the dashboard.
+        if (onLaunchConsole) onLaunchConsole(); else onNavigate('/');
+      } catch (err: unknown) {
+        if (err instanceof OrdiumApiError) setRequestId(err.requestId || null);
+        if (err instanceof OrdiumApiError && err.message === 'signup_expired') setGoogleState('expired');
+        else setErrorMessage(googleErrorMessage(err, t));
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
     try {
       const session = await authApi.register({
         email: email.trim(),
@@ -195,7 +243,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate, onLaunch
 
   return (
     <div className="min-h-screen bg-[#080B12] text-[#F8FAFC] flex flex-col py-6 sm:py-8 px-4 sm:px-6 relative overflow-hidden">
-      <div aria-hidden="true" className="absolute top-1/4 -end-32 w-96 h-96 bg-[#6C5CE7]/15 rounded-full blur-3xl pointer-events-none" />
+      <div aria-hidden="true" className="absolute top-1/4 -end-32 w-96 h-96 bg-[#22d3ee]/15 rounded-full blur-3xl pointer-events-none" />
       <div aria-hidden="true" className="absolute bottom-1/4 -start-32 w-96 h-96 bg-[#22D3EE]/10 rounded-full blur-3xl pointer-events-none" />
 
       <header className="max-w-5xl w-full mx-auto flex items-center justify-between gap-3 z-10 mb-6">
@@ -217,18 +265,37 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate, onLaunch
       <main className="w-full max-w-3xl mx-auto my-4 z-10 flex-1">
         <div className="ordium-auth-card p-5 sm:p-10">
           <div className="text-center mb-8 space-y-2">
-            <div className="w-12 h-12 mx-auto rounded-xl bg-gradient-to-br from-[#6C5CE7]/30 to-[#22D3EE]/20 border border-white/10 flex items-center justify-center mb-4">
+            <div className="w-12 h-12 mx-auto rounded-xl bg-gradient-to-br from-[#22d3ee]/30 to-[#22D3EE]/20 border border-white/10 flex items-center justify-center mb-4">
               <Shield aria-hidden="true" className="w-6 h-6 text-[#22D3EE]" />
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-              {t('auth.register_title', 'Create your ORDIUM Account')}
+              {googleSignup ? t('auth.google.complete_title', 'Complete your store details') : t('auth.register_title', 'Create your ORDIUM Account')}
             </h1>
             <p className="text-sm text-[#A5B1C3] max-w-xl mx-auto leading-relaxed">
-              {t('auth.register_subtitle', 'Deploy deterministic order risk intelligence and protect your e-commerce operations.')}
+              {googleSignup
+                ? (googleState === 'ready' ? t('auth.google.complete_subtitle', 'Your Google account is confirmed. Tell us about your store to create your ORDIUM workspace.') : '')
+                : t('auth.register_subtitle', 'Deploy deterministic order risk intelligence and protect your e-commerce operations.')}
             </p>
           </div>
 
-          {isSuccess ? (
+          {googleSignup && googleState !== 'ready' ? (
+            <div className="py-6 text-center space-y-5" role={googleState === 'expired' ? 'alert' : 'status'}>
+              <p className="text-sm text-[#A5B1C3] leading-7">
+                {googleState === 'loading'
+                  ? t('auth.google.checking_desc', 'Checking your Google account securely.')
+                  : t('auth.google.signup_expired', 'Your Google sign-up session expired. Start again with Google.')}
+              </p>
+              {googleState === 'expired' && (
+                <div className="max-w-sm mx-auto space-y-3">
+                  <GoogleSignIn divider={false} onError={setErrorMessage} />
+                  <FormAlert message={errorMessage} />
+                  <Button variant="outline" size="md" className="w-full justify-center" onClick={() => onNavigate('/register')}>
+                    {t('auth.google.use_email', 'Sign up with email')}
+                  </Button>
+                </div>
+              )}
+            </div>
+          ) : isSuccess ? (
             <div className="py-6 text-center space-y-6 animate-in zoom-in-95" role="status">
               <div className="w-16 h-16 mx-auto rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
                 <CheckCircle2 aria-hidden="true" className="w-8 h-8" />
@@ -294,6 +361,8 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate, onLaunch
             <form onSubmit={handleSubmit} className="space-y-9" noValidate>
               <FormAlert message={errorMessage} requestId={requestId} focusKey={errorField ? undefined : submitCount} />
 
+              {!googleSignup && <GoogleSignIn onError={message => { setErrorField(null); setErrorMessage(message); }} />}
+
               <p className="text-xs text-[#A5B1C3] text-start">
                 <span className="text-[#52D9E8]" aria-hidden="true">*</span> {t('ui.required_fields', 'Required fields')}
               </p>
@@ -320,12 +389,13 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate, onLaunch
                   <div className="relative" dir="ltr">
                     <span className="ordium-input-icon placeholder:!text-[var(--ordium-subtle)]"><Mail aria-hidden="true" className="w-4 h-4" /></span>
                     <input id={fid('email')} type="email" inputMode="email" required autoComplete="email" autoCapitalize="none" spellCheck={false}
-                      value={email} onChange={e => { setEmail(e.target.value); clearErrorFor('email'); }}
+                      value={email} onChange={e => { setEmail(e.target.value); clearErrorFor('email'); }} readOnly={googleSignup}
                       placeholder={t('auth.email_placeholder', 'karim@store.dz')} aria-invalid={invalid('email')}
                       className="ordium-input has-leading-icon font-mono placeholder:!text-[var(--ordium-subtle)]" />
                   </div>
                 </div>
 
+                {!googleSignup && (<>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <FieldLabel htmlFor={fid('password')} required>{t('auth.password_label', 'Password')}</FieldLabel>
@@ -380,6 +450,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate, onLaunch
                     ))}
                   </ul>
                 </div>
+                </>)}
               </Section>
 
               {/* Group 2: Business & regional identity */}
@@ -529,7 +600,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigate, onLaunch
               </div>
 
               <Button type="submit" variant="primary" size="lg" className="w-full justify-center font-semibold" isLoading={isLoading} rightIcon={<ArrowIcon aria-hidden="true" className="w-4 h-4" />}>
-                {isLoading ? t('auth.registering', 'Registering organization...') : t('auth.register_btn', 'Create Account')}
+                {isLoading ? t('auth.registering', 'Registering organization...') : googleSignup ? t('auth.google.complete_btn', 'Create my workspace') : t('auth.register_btn', 'Create Account')}
               </Button>
 
               <div className="text-center space-y-4">

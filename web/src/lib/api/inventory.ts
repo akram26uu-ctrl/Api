@@ -4,15 +4,23 @@
 
 import { ordiumFetch } from './client';
 import { id, json, withStore } from './queryHelpers';
-import type { Deposit, DepositLine, MovementPage, Product, StockRow, UnmappedProduct } from './types';
+import type { BulkProductItem, BulkProductsResult, OwnStockResult, Deposit, DepositLine, MovementPage, Product, StockRow, UnmappedProduct } from './types';
 
 
 export const inventoryApi = {
   listProducts: () => ordiumFetch<Product[]>(withStore('/inventory/products')),
-  createProduct: (payload: { sku: string; name: string; fulfillment?: 'carrier' | 'merchant'; weight_grams?: number | null }) =>
+  createProduct: (payload: { sku: string; name: string; fulfillment?: 'carrier' | 'merchant'; weight_grams?: number | null; category?: string | null }) =>
     ordiumFetch<Product>(withStore('/inventory/products'), json('POST', payload)),
-  updateProduct: (productId: string, payload: { name?: string; fulfillment?: 'carrier' | 'merchant'; weight_grams?: number | null }) =>
+  updateProduct: (productId: string, payload: { sku?: string; name?: string; fulfillment?: 'carrier' | 'merchant'; weight_grams?: number | null; category?: string | null }) =>
     ordiumFetch<Product>(withStore(`/inventory/products/${id(productId)}`), json('PUT', payload)),
+  deleteProduct: (productId: string) =>
+    ordiumFetch<void>(withStore(`/inventory/products/${id(productId)}`), json('DELETE')),
+  /** Without ``warehouseId``: the merchant's own location; with it: a delivery-company warehouse. */
+  setOwnStock: (productId: string, quantity: number | null, warehouseId?: string) =>
+    ordiumFetch<OwnStockResult>(withStore(`/inventory/products/${id(productId)}/stock`),
+      json('PUT', warehouseId ? { quantity, warehouse_id: warehouseId } : { quantity })),
+  bulkCreateProducts: (payload: { items: BulkProductItem[]; carrier_account_id?: string }) =>
+    ordiumFetch<BulkProductsResult>(withStore('/inventory/products/bulk'), json('POST', payload)),
   linkProduct: (productId: string, payload: { carrier_account_id: string; external_product_id: string }) =>
     ordiumFetch<{ product_id: string; carrier_account_id: string; external_product_id: string }>(
       withStore(`/inventory/products/${id(productId)}/links`), json('POST', payload)),

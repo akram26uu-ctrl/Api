@@ -70,8 +70,49 @@ class Settings(BaseSettings):
     whatsapp_verify_token: str = Field(default="", alias="WHATSAPP_VERIFY_TOKEN")
     whatsapp_template_name: str = Field(default="order_confirmation", alias="WHATSAPP_TEMPLATE_NAME")
     whatsapp_template_language: str = Field(default="ar", alias="WHATSAPP_TEMPLATE_LANGUAGE")
+    # Approved template for the one-time "we could not reach you" message; empty = feature off.
+    whatsapp_unreachable_template: str = Field(default="", alias="WHATSAPP_UNREACHABLE_TEMPLATE", max_length=100)
     whatsapp_timeout_seconds: float = Field(default=10.0, alias="WHATSAPP_TIMEOUT_SECONDS", gt=0, le=30)
     whatsapp_reply_window_hours: int = Field(default=24, alias="WHATSAPP_REPLY_WINDOW_HOURS", ge=1, le=168)
+
+    # Language-model review of orders (OpenAI-compatible chat completions API).
+    ai_review_enabled: bool = Field(default=False, alias="AI_REVIEW_ENABLED")
+    ai_review_base_url: str = Field(default="https://api.unorouter.com/v1", alias="AI_REVIEW_BASE_URL")
+    ai_review_api_key: str = Field(default="", alias="AI_REVIEW_API_KEY")
+    ai_review_model: str = Field(default="qwen3.7-flash:free", alias="AI_REVIEW_MODEL", max_length=100)
+    ai_review_timeout_seconds: float = Field(default=45.0, alias="AI_REVIEW_TIMEOUT_SECONDS", gt=0, le=180)
+    ai_review_max_output_tokens: int = Field(default=600, alias="AI_REVIEW_MAX_OUTPUT_TOKENS", ge=100, le=4000)
+    # Off: the buyer's name is not sent and the phone is masked.
+    ai_review_send_pii: bool = Field(default=False, alias="AI_REVIEW_SEND_PII")
+    # In "active" mode a shipment waits this long for the verdict, then the rules' decision stands.
+    ai_review_decision_timeout_minutes: int = Field(default=10, alias="AI_REVIEW_DECISION_TIMEOUT_MINUTES", ge=1, le=120)
+
+    # Billing: Ordium plans and prepaid credits, paid through Chargily Pay V2.
+    billing_enabled: bool = Field(default=False, alias="BILLING_ENABLED")
+    chargily_mode: str = Field(default="test", alias="CHARGILY_MODE", pattern=r"^(test|live)$")
+    chargily_secret_key: str = Field(default="", alias="CHARGILY_SECRET_KEY")
+    # Shows carriers marked listed=False (Ordium's own Ecotrack demo account) in the link list.
+    show_unlisted_carriers: bool = Field(default=False, alias="SHOW_UNLISTED_CARRIERS")
+    chargily_timeout_seconds: float = Field(default=15.0, alias="CHARGILY_TIMEOUT_SECONDS", gt=0, le=60)
+    # Who pays Chargily's fee: merchant (Ordium absorbs it), customer (added to the price) or split.
+    chargily_fees_allocation: str = Field(
+        default="merchant", alias="CHARGILY_FEES_ALLOCATION", pattern=r"^(merchant|customer|split)$")
+    # Public origin of the merchant dashboard, where Chargily sends the payer back.
+    public_web_base_url: str = Field(default="", alias="PUBLIC_WEB_BASE_URL")
+
+    # Merchant emails (billing receipts and plan/quota alerts), sent by the worker.
+    # Same SMTP account as the control plane; empty host = emails stay off.
+    smtp_host: str = Field(default="", alias="SMTP_HOST")
+    smtp_port: int = Field(default=587, alias="SMTP_PORT")
+    smtp_username: str = Field(default="", alias="SMTP_USERNAME")
+    smtp_password: str = Field(default="", alias="SMTP_PASSWORD")
+    email_from: str = Field(default="", alias="EMAIL_FROM")
+
+    @property
+    def chargily_api_base_url(self) -> str:
+        if self.chargily_mode == "live":
+            return "https://pay.chargily.net/api/v2"
+        return "https://pay.chargily.net/test/api/v2"
 
     @model_validator(mode="after")
     def validate_provider_configuration(self):
@@ -118,6 +159,19 @@ class Settings(BaseSettings):
                 raise ValueError("WHATSAPP_ENABLED=true requires " + ", ".join(missing))
             if environment == "production" and len(self.whatsapp_verify_token) < 16:
                 raise ValueError("WHATSAPP_VERIFY_TOKEN must be at least 16 characters in production")
+        if self.billing_enabled:
+            missing = [
+                name for name, value in (
+                    ("CHARGILY_SECRET_KEY", self.chargily_secret_key),
+                    ("PUBLIC_API_BASE_URL", self.public_api_base_url),
+                    ("PUBLIC_WEB_BASE_URL", self.public_web_base_url),
+                ) if not value.strip()
+            ]
+            if missing:
+                raise ValueError("BILLING_ENABLED=true requires " + ", ".join(missing))
+            key_mode = "live" if self.chargily_secret_key.startswith("live_") else "test"
+            if self.chargily_secret_key.startswith(("live_", "test_")) and key_mode != self.chargily_mode:
+                raise ValueError("CHARGILY_SECRET_KEY does not match CHARGILY_MODE")
         return self
 
 

@@ -34,10 +34,11 @@ export const DataStreamCanvas: React.FC<{ className?: string }> = ({ className =
       vx: (Math.random() - 0.5) * 0.35,
       vy: (Math.random() - 0.5) * 0.35,
       radius: Math.random() * 1.5 + 0.8,
-      color: Math.random() > 0.75 ? '#22D3EE' : (Math.random() > 0.85 ? '#6C5CE7' : '#94A3B8')
+      color: Math.random() > 0.75 ? '#22D3EE' : (Math.random() > 0.85 ? '#22d3ee' : '#94A3B8')
     }));
 
-    let animId: number;
+    let animId = 0;
+    let running = false;
 
     const render = () => {
       ctx.clearRect(0, 0, width, height);
@@ -72,7 +73,7 @@ export const DataStreamCanvas: React.FC<{ className?: string }> = ({ className =
               ctx.beginPath();
               ctx.moveTo(particles[i].x, particles[i].y);
               ctx.lineTo(particles[j].x, particles[j].y);
-              ctx.strokeStyle = '#6C5CE7';
+              ctx.strokeStyle = '#22d3ee';
               ctx.globalAlpha = (1 - dist / 130) * 0.12;
               ctx.stroke();
             }
@@ -80,13 +81,31 @@ export const DataStreamCanvas: React.FC<{ className?: string }> = ({ className =
         }
       }
 
-      if (!prefersReducedMotion) animId = requestAnimationFrame(render);
+      if (running) animId = requestAnimationFrame(render);
     };
 
+    // Paint one still frame now; move only after the visitor interacts. A background
+    // that changes every frame keeps the page from ever looking "finished" and slows
+    // first rendering on phones (Speed Index), for no benefit before anyone looks at it.
     render();
+    const events: (keyof WindowEventMap)[] = ['pointermove', 'pointerdown', 'scroll', 'touchstart', 'keydown'];
+    const start = () => {
+      events.forEach(name => window.removeEventListener(name, start));
+      if (prefersReducedMotion || running || document.hidden) return;
+      running = true;
+      animId = requestAnimationFrame(render);
+    };
+    const handleVisibility = () => {
+      if (document.hidden) { running = false; cancelAnimationFrame(animId); }
+    };
+    if (!prefersReducedMotion) events.forEach(name => window.addEventListener(name, start, { passive: true }));
+    document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
+      running = false;
       cancelAnimationFrame(animId);
+      events.forEach(name => window.removeEventListener(name, start));
+      document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('resize', handleResize);
     };
   }, []);

@@ -36,7 +36,7 @@ def provision_merchant(data: MerchantProvisionRequest, db: Session = Depends(get
         if store is None:
             db.add(Store(
                 merchant_id=existing.id,
-                name=f"{existing.name} Store",
+                name=existing.name,
                 slug=f"seed-{str(existing.id).replace('-', '')[:12]}",
                 is_active=True,
             ))
@@ -55,7 +55,7 @@ def provision_merchant(data: MerchantProvisionRequest, db: Session = Depends(get
     # immediately usable by the dashboard/simulator.
     store = Store(
         merchant_id=merchant.id,
-        name=f"{merchant.name} Store",
+        name=merchant.name,
         slug=f"seed-{str(merchant.id).replace('-', '')[:12]}",
         is_active=True,
     )
@@ -132,7 +132,7 @@ def ensure_internal_store(merchant_id: UUID, db: Session = Depends(get_database)
         .first()
     )
     if store is None:
-        store = Store(merchant_id=merchant_id, name=f"{merchant.name} Store", slug=f"seed-{str(merchant_id).replace('-', '')[:12]}", is_active=True)
+        store = Store(merchant_id=merchant_id, name=merchant.name, slug=f"seed-{str(merchant_id).replace('-', '')[:12]}", is_active=True)
         db.add(store)
         db.flush()
     db.commit()

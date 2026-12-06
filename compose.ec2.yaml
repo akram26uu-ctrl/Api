@@ -49,13 +49,30 @@ x-api-environment: &api-environment
   DB_POOL_TIMEOUT_SECONDS: ${DB_POOL_TIMEOUT_SECONDS:-10}
   DB_POOL_RECYCLE_SECONDS: ${DB_POOL_RECYCLE_SECONDS:-1800}
   WHATSAPP_ENABLED: ${WHATSAPP_ENABLED:-false}
+  AI_REVIEW_ENABLED: ${AI_REVIEW_ENABLED:-false}
+  AI_REVIEW_BASE_URL: ${AI_REVIEW_BASE_URL:-https://api.unorouter.com/v1}
+  AI_REVIEW_API_KEY: ${AI_REVIEW_API_KEY:-}
+  AI_REVIEW_MODEL: ${AI_REVIEW_MODEL:-qwen3.7-flash:free}
+  AI_REVIEW_SEND_PII: ${AI_REVIEW_SEND_PII:-false}
   WHATSAPP_API_VERSION: ${WHATSAPP_API_VERSION:-v21.0}
   WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
   WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
   WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
   WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
   WHATSAPP_TEMPLATE_NAME: ${WHATSAPP_TEMPLATE_NAME:-order_confirmation}
+  WHATSAPP_UNREACHABLE_TEMPLATE: ${WHATSAPP_UNREACHABLE_TEMPLATE:-}
   WHATSAPP_TEMPLATE_LANGUAGE: ${WHATSAPP_TEMPLATE_LANGUAGE:-ar}
+  # Billing (Chargily Pay). Off until CHARGILY_SECRET_KEY is set in .env.ec2.
+  BILLING_ENABLED: ${BILLING_ENABLED:-false}
+  CHARGILY_MODE: ${CHARGILY_MODE:-test}
+  CHARGILY_SECRET_KEY: ${CHARGILY_SECRET_KEY:-}
+  CHARGILY_FEES_ALLOCATION: ${CHARGILY_FEES_ALLOCATION:-merchant}
+  PUBLIC_WEB_BASE_URL: ${PUBLIC_WEB_BASE_URL:-https://www.ordium.dev}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  EMAIL_FROM: ${EMAIL_FROM:-}
 
 services:
   api:
@@ -108,6 +125,10 @@ services:
       SMTP_USERNAME: ${SMTP_USERNAME:?Set SMTP_USERNAME in .env.ec2}
       SMTP_PASSWORD: ${SMTP_PASSWORD:?Set SMTP_PASSWORD in .env.ec2}
       EMAIL_FROM: ${EMAIL_FROM:?Set EMAIL_FROM in .env.ec2}
+      # Sign in with Google: optional; the button stays hidden until both are set in .env.ec2.
+      # Authorized redirect URI in Google Cloud Console: ${PUBLIC_BASE_URL}/auth/google/callback
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     expose:
       - "8010"
     depends_on:
@@ -162,7 +183,7 @@ services:
     command:
       - sh
       - -c
-      - while true; do date +%s > /tmp/worker.heartbeat; python -m scripts.dispatch_webhooks || echo "Webhook batch failed; retrying"; python -m scripts.dispatch_whatsapp || echo "WhatsApp batch failed; retrying"; python -m scripts.dispatch_shipments || echo "Shipment dispatch batch failed; retrying"; python -m scripts.retry_store_backlog || echo "Store backlog batch failed; retrying"; [ $$(( $$(date +%s) - $$(cat /tmp/sync_shipments.ts 2>/dev/null || echo 0) )) -ge 1800 ] && { python -m scripts.sync_shipments || echo "Shipment sync failed; retrying"; date +%s > /tmp/sync_shipments.ts; }; [ $$(( $$(date +%s) - $$(cat /tmp/sync_inventory.ts 2>/dev/null || echo 0) )) -ge 3600 ] && { python -m scripts.sync_inventory || echo "Inventory sync failed; retrying"; date +%s > /tmp/sync_inventory.ts; }; sleep 10; done
+      - while true; do date +%s > /tmp/worker.heartbeat; python -m scripts.dispatch_webhooks || echo "Webhook batch failed; retrying"; python -m scripts.dispatch_whatsapp || echo "WhatsApp batch failed; retrying"; python -m scripts.dispatch_ai_reviews || echo "AI review batch failed; retrying"; python -m scripts.dispatch_shipments || echo "Shipment dispatch batch failed; retrying"; python -m scripts.retry_store_backlog || echo "Store backlog batch failed; retrying"; python -m scripts.send_merchant_emails || echo "Merchant email batch failed; retrying"; [ $$(( $$(date +%s) - $$(cat /tmp/sync_shipments.ts 2>/dev/null || echo 0) )) -ge 600 ] && { python -m scripts.sync_shipments || echo "Shipment sync failed; retrying"; date +%s > /tmp/sync_shipments.ts; }; [ $$(( $$(date +%s) - $$(cat /tmp/sync_inventory.ts 2>/dev/null || echo 0) )) -ge 3600 ] && { python -m scripts.sync_inventory || echo "Inventory sync failed; retrying"; date +%s > /tmp/sync_inventory.ts; }; sleep 10; done
     environment: *api-environment
     depends_on:
       api:
@@ -176,4 +197,40 @@ services:
       retries: 3
     mem_limit: 640m
     stop_grace_period: 30s
+    logging: *log-settings
+
+  ops-watch:
+    # Operator alerts (app.admin.report): emails OPS_ALERT_EMAIL once when a problem starts
+    # and once when it clears; daily report only when OPS_REPORT_HOUR is set (Algiers time).
+    image: ordium-api:ec2
+    restart: unless-stopped
+    init: true
+    command: ["python", "-m", "scripts.ops_watch"]
+    environment:
+      <<: *api-environment
+      OPS_ALERT_EMAIL: ${OPS_ALERT_EMAIL:-}
+      OPS_REPORT_HOUR: ${OPS_REPORT_HOUR:-}
+      OPS_WATCH_INTERVAL: ${OPS_WATCH_INTERVAL:-300}
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "test $$(( $$(date +%s) - $$(cat /tmp/ops_watch.heartbeat 2>/dev/null || echo 0) )) -lt 900"]
+      interval: 60s
+      timeout: 5s
+      start_period: 120s
+      retries: 3
+    mem_limit: 256m
+    logging: *log-settings
+
+  risk-model-trainer:
+    # Silent risk model training (LightGBM). Not started with the stack:
+    #   docker compose --env-file .env.ec2 -f compose.ec2.yaml --profile trainer run --rm risk-model-trainer
+    # Build: docker build -t ordium-risk-trainer:ec2 -f deploy/trainer/Dockerfile .
+    image: ordium-risk-trainer:ec2
+    profiles: ["trainer"]
+    restart: "no"
+    environment: *api-environment
+    mem_limit: 768m
+    cpus: 1.0
     logging: *log-settings

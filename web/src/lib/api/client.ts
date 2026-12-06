@@ -4,23 +4,68 @@
  * Demo/mock data is available only when VITE_ORDIUM_DEMO_MODE=true.
  */
 import { CONTROL_PLANE_CONFIG } from './controlPlane';
-import { notifySessionExpired } from './sessionEvents';
+import { notifyPermissionsStale, notifySessionExpired } from './sessionEvents';
 import {
   ApiErrorResponse, ApiKey, CreateOrderRequest, Environment, IdentityGraphData,
   MetricsSummary, Order, OrderListQuery, OrderOutcome, RiskAssessment, RiskCategoryBreakdown, RiskSignal, DashboardNotification, NotificationPage, NotificationCategory, NotificationFilters, NotificationSummary,
-  UsageQuota, WebhookDeliveryLog, WebhookEndpoint, Store, IntegrationConnection, CreatedIntegrationConnection, IntegrationPlatform, OrderStatus, OrderConfirmationAttempt, OrderConfirmationHistory, OrderConfirmationMetrics, ConfirmationSettings,
+  UsageQuota, BillingCatalog, BillingPayment, BillingCheckoutRequest, WebhookDeliveryLog, WebhookEndpoint, Store, IntegrationConnection, CreatedIntegrationConnection, IntegrationPlatform, OrderStatus, OrderConfirmationAttempt, OrderConfirmationHistory, OrderConfirmationMetrics, ConfirmationSettings,
+  ConfirmationQueuePage, ConfirmationQueueScope, ConfirmationClaim, OrderEditPatch, OrderEditResult, GeoWilaya,
 } from './types';
 import { MockDatabase } from './mockDatabase';
 
 const DEMO_MODE = typeof import.meta !== 'undefined' && !(import.meta as any).env?.PROD && (import.meta as any).env?.VITE_ORDIUM_DEMO_MODE === 'true';
+
+const PLAN_MESSAGES: Record<string, Record<'ar' | 'fr' | 'en', string>> = {
+  'plan_limit:stores': {
+    ar: 'خطتك الحالية تسمح بمتجر واحد. رقِّ خطتك من الإعدادات ← الاستخدام والباقة لإضافة متاجر أخرى.',
+    fr: 'Votre offre actuelle permet une seule boutique. Passez à une offre supérieure (Paramètres → Utilisation et offre) pour en ajouter.',
+    en: 'Your current plan allows one store. Upgrade in Settings → Usage & plan to add more.',
+  },
+  'plan_limit:connections': {
+    ar: 'خطتك الحالية تسمح بربط متجر واحد فقط. رقِّ خطتك من الإعدادات ← الاستخدام والباقة لربط متاجر أخرى.',
+    fr: 'Votre offre actuelle permet de connecter une seule boutique. Passez à une offre supérieure pour en connecter d’autres.',
+    en: 'Your current plan allows one store connection. Upgrade in Settings → Usage & plan to connect more.',
+  },
+  'plan_feature_unavailable:shipping': {
+    ar: 'الشحن (التلقائي واليدوي) غير متاح في الخطة المجانية. اشترك في خطة مدفوعة من الإعدادات ← الاستخدام والباقة.',
+    fr: 'L’expédition (automatique et manuelle) n’est pas incluse dans l’offre gratuite. Choisissez une offre payante dans Paramètres → Utilisation et offre.',
+    en: 'Shipping (automatic and manual) is not included in the free plan. Choose a paid plan in Settings → Usage & plan.',
+  },
+};
+
+function planMessage(code?: string): string {
+  const lang = (typeof document !== 'undefined' ? document.documentElement.lang : 'ar') as 'ar' | 'fr' | 'en';
+  const entry = PLAN_MESSAGES[code || ''];
+  if (!entry) return code || 'Your current plan does not include this.';
+  return entry[lang] || entry.ar;
+}
+
+function permissionMessage(): string {
+  const lang = (typeof document !== 'undefined' ? document.documentElement.lang : 'ar') as 'ar' | 'fr' | 'en';
+  return {
+    ar: 'ليست لديك صلاحية لهذا الإجراء. اطلب من صاحب المتجر منحك إياها من الإعدادات ← الفريق.',
+    fr: 'Vous n’avez pas la permission pour cette action. Demandez au propriétaire de la boutique de vous l’accorder (Paramètres → Équipe).',
+    en: 'You do not have permission for this action. Ask the store owner to grant it in Settings → Team.',
+  }[lang] || 'You do not have permission for this action.';
+}
 
 export class OrdiumApiError extends Error {
   public statusCode: number;
   public code: string;
   public requestId: string;
   public field?: string;
+  /** Structured `detail` object (confirmation workspace: {code, message, ...}). */
+  public detail?: Record<string, unknown>;
   constructor(statusCode: number, code: string, message: string, requestId: string, field?: string) {
     super(message); this.name = 'OrdiumApiError'; this.statusCode = statusCode; this.code = code; this.requestId = requestId; this.field = field;
+  }
+  /** Errors whose `detail` is an object such as `{code: 'claimed_by_other', message, claimed_by_name}`. */
+  static fromDetail(status: number, detail: Record<string, unknown>, requestId?: string) {
+    const code = String(detail.code);
+    const message = typeof detail.message === 'string' && detail.message ? detail.message : OrdiumApiError.fromStatus(status).message;
+    const error = new OrdiumApiError(status, code, message, requestId || '', typeof detail.field === 'string' ? detail.field : undefined);
+    error.detail = detail;
+    return error;
   }
   static fromStatus(status: number, customMessage?: string, field?: string, requestId?: string) {
     const reqId = requestId || '';
@@ -32,9 +77,32 @@ export class OrdiumApiError extends Error {
       422: ['UNPROCESSABLE_ENTITY', 'Validation failed for the submitted data.'],
       429: ['RATE_LIMITED', 'Rate limit exceeded. Please retry later.'],
     };
+    if (status === 402) return new OrdiumApiError(402, customMessage || 'PLAN_REQUIRED', planMessage(customMessage), reqId, field);
+    if (status === 403 && customMessage?.startsWith('permission_denied:')) {
+      if (typeof window !== 'undefined') notifyPermissionsStale();
+      return new OrdiumApiError(403, customMessage, permissionMessage(), reqId, field);
+    }
     const [code, message] = messages[status] || ['INTERNAL_SERVER_ERROR', 'ORDIUM service error.'];
     return new OrdiumApiError(status, code, customMessage || message, reqId, field);
   }
+}
+
+/** The confirmation workspace opts in to structured errors and the strict queue rules (D12). */
+const WORKSPACE_HEADERS = { 'X-Ordium-Workspace': 'queue' };
+
+/** The environment and store a request belongs to (a claim, an open call screen). */
+export type RequestScope = { environment: Environment; storeId: string | null };
+
+/**
+ * Store id and headers for a request pinned to `scope` (the dashboard may have switched
+ * store or environment since); the current ones when no scope is given.
+ */
+function scoped(scope: RequestScope | undefined, extra: Record<string, string> = {}): { storeId: string | null; headers: Record<string, string> } {
+  const headers: Record<string, string> = { ...extra };
+  if (!scope) return { storeId: activeStoreId, headers };
+  headers['X-Ordium-Environment'] = scope.environment === 'live' ? 'live' : 'test';
+  if (scope.storeId) headers['X-Ordium-Store-ID'] = scope.storeId;
+  return { storeId: scope.storeId, headers };
 }
 
 export const API_CONFIG = {
@@ -43,6 +111,14 @@ export const API_CONFIG = {
 };
 
 export async function ordiumFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const response = await ordiumFetchResponse(endpoint, options);
+  if (response.status === 204) return undefined as T;
+  return response.json() as Promise<T>;
+}
+
+/** Same auth, environment and store headers as ordiumFetch, but returns the raw
+    Response (for downloads such as the CSV export). Throws on non-2xx. */
+export async function ordiumFetchResponse(endpoint: string, options: RequestInit = {}): Promise<Response> {
   if (!CONTROL_PLANE_CONFIG.baseUrl) throw OrdiumApiError.fromStatus(503, 'Account service is not configured.');
   const dashboardPath = 'api/v1/dashboard' + endpoint;
   // In production, keep the browser session cookie on the Web origin and proxy
@@ -60,10 +136,13 @@ export async function ordiumFetch<T>(endpoint: string, options: RequestInit = {}
   if (!response.ok) {
     let payload: ApiErrorResponse | null = null;
     try { payload = await response.json(); } catch { /* ignore */ }
+    const detail = (payload as any)?.detail;
+    if (detail && typeof detail === 'object' && !Array.isArray(detail) && typeof detail.code === 'string') {
+      throw OrdiumApiError.fromDetail(response.status, detail, response.headers.get('X-Request-ID') || undefined);
+    }
     throw OrdiumApiError.fromStatus(response.status, payload?.error?.message || (payload as any)?.detail, (payload as any)?.error?.field, response.headers.get('X-Request-ID') || undefined);
   }
-  if (response.status === 204) return undefined as T;
-  return response.json() as Promise<T>;
+  return response;
 }
 
 function normalizeEnvironment(env?: Environment): 'live' | 'test' { return env === 'live' ? 'live' : 'test'; }
@@ -129,7 +208,8 @@ function mapRisk(raw: any): RiskAssessment {
       historical: buildCategory('historical'),
     },
     signals,
-    events: events.map(({ scoreImpact: _scoreImpact, ...event }: any) => event),
+    // scoreImpact is kept: the drawer's "why this decision" and the overview's top signals read it.
+    events,
   };
 }
 
@@ -152,12 +232,29 @@ function mapOrder(raw: any): Order {
     environment: raw.environment,
     status: raw.status as OrderStatus,
     customer: { id: '', name: `${first} ${last}`.trim(), email: '', phone: raw.phone || '', ip_address: raw.ip_address || '', user_agent: raw.user_agent, device_id: '', total_orders: undefined },
-    shipping_address: { street1: '', city: '', state: raw.commune || '', postal_code: '', country: 'DZ' },
+    // Algerian COD address: commune (city), wilaya (state) and the stored street line (normalized); no postcode.
+    shipping_address: { street1: raw.address || '', city: raw.commune || '', state: raw.wilaya || '', postal_code: '', country: 'DZ' },
     items: (raw.items || []).map((item: any) => ({ id: item.id, name: item.product_name, sku: item.sku || '', price: Number(item.unit_price), quantity: item.quantity, category: item.product_category || undefined })),
     risk,
     outcome: OUTCOME_STATUS_MAP[raw.outcome_status] ?? 'pending',
+    // Absent on API versions that predate the work-queue summary: leave undefined so the UI hides it
+    // instead of claiming "not contacted yet".
+    confirmation_attempts: raw.confirmation_attempts == null ? undefined : Number(raw.confirmation_attempts),
+    last_confirmation_outcome: raw.confirmation_attempts == null ? undefined : (raw.last_confirmation_outcome ?? null),
+    source: raw.source || undefined,
+    first_name: raw.first_name ?? undefined,
+    last_name: raw.last_name ?? undefined,
+    delivery_type: raw.delivery_type ?? null,
+    stop_desk_id: raw.stop_desk_id ?? null,
+    edited_after_scoring: Boolean(raw.edited_after_scoring),
+    customer_history: raw.customer_history ? {
+      scope: 'phone', previous_orders: Number(raw.customer_history.previous_orders) || 0, delivered: Number(raw.customer_history.delivered) || 0,
+      returned: Number(raw.customer_history.returned) || 0, cancelled: Number(raw.customer_history.cancelled) || 0, open: Number(raw.customer_history.open) || 0,
+    } : null,
   };
 }
+
+let geoWilayas: Promise<GeoWilaya[]> | null = null;
 
 let activeEnvironmentForRequest: Environment = 'live';
 let activeStoreId: string | null = null;
@@ -173,11 +270,11 @@ class OrdiumClientService {
     return ordiumFetch<Store[]>('/stores');
   }
 
-  async createStore(name: string, slug?: string): Promise<Store> {
-    return ordiumFetch<Store>('/stores', { method: 'POST', body: JSON.stringify({ name, slug: slug || undefined }) });
+  async createStore(name: string, slug?: string, productCategories?: string[]): Promise<Store> {
+    return ordiumFetch<Store>('/stores', { method: 'POST', body: JSON.stringify({ name, slug: slug || undefined, product_categories: productCategories }) });
   }
 
-  async updateStore(id: string, payload: { name: string; is_active: boolean }): Promise<Store> {
+  async updateStore(id: string, payload: { name: string; is_active: boolean; product_categories?: string[] }): Promise<Store> {
     return ordiumFetch<Store>(`/stores/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) });
   }
 
@@ -232,13 +329,16 @@ class OrdiumClientService {
     return response.data.map(mapOrder);
   }
 
-  async listOrders(query: OrderListQuery & { status?: string; sort?: 'newest' | 'risk' } = {}): Promise<{data: Order[]; pagination: {total:number; page:number; limit:number; total_pages:number}}> {
+  async listOrders(query: OrderListQuery & { status?: string; sort?: 'newest' | 'risk'; createdFrom?: string; createdTo?: string; source?: string } = {}): Promise<{data: Order[]; pagination: {total:number; page:number; limit:number; total_pages:number}}> {
     if (DEMO_MODE) { const data = MockDatabase.getOrders(normalizeEnvironment(query.environment || this.activeEnvironment)); return { data, pagination: { total: data.length, page: query.page || 1, limit: query.limit || 20, total_pages: Math.max(1, Math.ceil(data.length / (query.limit || 20))) } }; }
     const qs = new URLSearchParams({ page: String(query.page || 1), limit: String(query.limit || 20) });
     if (query.decision && query.decision !== 'ALL') qs.set('decision', String(query.decision).toLowerCase());
     if (query.status && query.status !== 'all') qs.set('status', query.status);
     if (query.search?.trim()) qs.set('search', query.search.trim());
     if ((query as any).sort) qs.set('sort', String((query as any).sort));
+    if (query.createdFrom) qs.set('created_from', query.createdFrom);
+    if (query.createdTo) qs.set('created_to', query.createdTo);
+    if (query.source) qs.set('source', query.source);
     if (activeStoreId) qs.set('store_id', activeStoreId);
     const response = await ordiumFetch<{ data: any[]; pagination: any }>(`/orders?${qs.toString()}`);
     return { data: response.data.map(mapOrder), pagination: response.pagination };
@@ -288,15 +388,96 @@ class OrdiumClientService {
     return ordiumFetch<ConfirmationSettings>('/confirmation-settings');
   }
 
-  async updateConfirmationSettings(payload: Pick<ConfirmationSettings, 'whatsapp_enabled' | 'decisions' | 'auto_update_status'>): Promise<ConfirmationSettings> {
+  /** The WhatsApp fields are required; the call-rule fields (D6–D9) are optional and left unchanged when omitted. */
+  async updateConfirmationSettings(payload: Pick<ConfirmationSettings, 'whatsapp_enabled' | 'decisions' | 'auto_update_status'> & Partial<Pick<ConfirmationSettings, 'max_attempts' | 'retry_interval_minutes' | 'call_hours_start' | 'call_hours_end' | 'on_max_attempts'>>): Promise<ConfirmationSettings> {
     if (DEMO_MODE) return { ...payload, provider_configured: false };
     return ordiumFetch<ConfirmationSettings>('/confirmation-settings', { method: 'PUT', body: JSON.stringify(payload) });
   }
 
-  async recordConfirmationAttempt(orderId: string, payload: { channel: 'whatsapp' | 'manual_call'; outcome: OrderConfirmationAttempt['outcome']; notes?: string }): Promise<OrderConfirmationAttempt> {
+  async getConfirmationQueue(scope: ConfirmationQueueScope = 'all', limit = 50): Promise<ConfirmationQueuePage> {
+    if (DEMO_MODE) return { data: [], counts: { due: 0, scheduled: 0, unreachable: 0, mine: 0 } };
+    const qs = new URLSearchParams({ scope, limit: String(limit) });
+    if (activeStoreId) qs.set('store_id', activeStoreId);
+    return ordiumFetch<ConfirmationQueuePage>(`/confirmation/queue?${qs.toString()}`, { headers: WORKSPACE_HEADERS });
+  }
+
+  /**
+   * Claim the next due order for the signed-in member; null when nothing is due (204).
+   * `exclude` skips orders for this pick only (the one just finished, max 20).
+   */
+  async claimNext(exclude: string[] = []): Promise<ConfirmationClaim | null> {
+    if (DEMO_MODE) return null;
+    const body = exclude.length ? JSON.stringify({ exclude: exclude.slice(0, 20) }) : undefined;
+    const result = await ordiumFetch<ConfirmationClaim | undefined>(`/confirmation/queue/next${activeStoreId ? `?store_id=${encodeURIComponent(activeStoreId)}` : ''}`, { method: 'POST', headers: WORKSPACE_HEADERS, body });
+    return result ?? null;
+  }
+
+  /** Claim one order (10 minutes, D12). 409 `claimed_by_other` / `already_resolved` otherwise. */
+  async claimOrder(orderId: string): Promise<ConfirmationClaim> {
+    return ordiumFetch<ConfirmationClaim>(`/orders/${encodeURIComponent(orderId)}/claim${activeStoreId ? `?store_id=${encodeURIComponent(activeStoreId)}` : ''}`, { method: 'POST', headers: WORKSPACE_HEADERS });
+  }
+
+  /** The environment and store requests go to right now (a claim belongs to them). */
+  requestScope(): RequestScope {
+    return { environment: activeEnvironmentForRequest, storeId: activeStoreId };
+  }
+
+  /**
+   * Release this member's claim. `scope` pins the environment/store the claim was taken in
+   * (the dashboard may already have switched); `keepalive` lets it outlive the page (pagehide).
+   */
+  async releaseOrder(orderId: string, options: { keepalive?: boolean; scope?: RequestScope } = {}): Promise<void> {
+    if (DEMO_MODE) return;
+    const { storeId, headers } = scoped(options.scope, WORKSPACE_HEADERS);
+    await ordiumFetch<void>(`/orders/${encodeURIComponent(orderId)}/claim${storeId ? `?store_id=${encodeURIComponent(storeId)}` : ''}`, { method: 'DELETE', headers, keepalive: options.keepalive });
+  }
+
+  /**
+   * Edit an order (D14). Always opts in to the workspace rules: structured 409s
+   * (`not_editable` with `reason`, `claimed_by_other`) and 422s naming the `field`.
+   */
+  async editOrder(orderId: string, patch: OrderEditPatch, options: { scope?: RequestScope } = {}): Promise<OrderEditResult> {
+    const { storeId, headers } = scoped(options.scope, WORKSPACE_HEADERS);
+    const raw = await ordiumFetch<any>(`/orders/${encodeURIComponent(orderId)}${storeId ? `?store_id=${encodeURIComponent(storeId)}` : ''}`, { method: 'PATCH', headers, body: JSON.stringify(patch) });
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('ordium:confirmation-updated'));
+    return { order: mapOrder(raw), flags: Array.isArray(raw?.flags) ? raw.flags : [] };
+  }
+
+  /** Official wilayas with their communes (loaded once per page). */
+  async getGeoWilayas(): Promise<GeoWilaya[]> {
+    if (!geoWilayas) {
+      geoWilayas = ordiumFetch<{ data: GeoWilaya[] }>('/geo/wilayas?include_communes=true').then(result => result.data || []);
+      geoWilayas.catch(() => { geoWilayas = null; });
+    }
+    return geoWilayas;
+  }
+
+  /** Assign an order to a team member id (or 'owner'); null clears it. */
+  async assignOrder(orderId: string, assignedTo: string | null): Promise<{ order_id: string; assigned_to: string | null }> {
+    return ordiumFetch(`/orders/${encodeURIComponent(orderId)}/assignee${activeStoreId ? `?store_id=${encodeURIComponent(activeStoreId)}` : ''}`, { method: 'PUT', headers: WORKSPACE_HEADERS, body: JSON.stringify({ assigned_to: assignedTo }) });
+  }
+
+  /**
+   * Record a contact outcome. `workspace` (the call screen) opts in to the queue rules:
+   * structured 409s (`claimed_by_other`, `already_resolved`) and a required cancel reason.
+   * `callback_at` must carry its timezone offset; `keepalive` lets the save outlive the page.
+   */
+  async recordConfirmationAttempt(
+    orderId: string,
+    payload: {
+      channel: 'whatsapp' | 'manual_call';
+      outcome: OrderConfirmationAttempt['outcome'];
+      notes?: string;
+      reason_code?: string;
+      callback_at?: string;
+      handle_seconds?: number;
+    },
+    options: { workspace?: boolean; keepalive?: boolean; scope?: RequestScope } = {},
+  ): Promise<OrderConfirmationAttempt> {
+    const { storeId, headers } = scoped(options.scope, options.workspace ? WORKSPACE_HEADERS : {});
     const result = DEMO_MODE
       ? { id: `demo-${Date.now()}`, order_id: orderId, channel: payload.channel, outcome: payload.outcome, notes: payload.notes || null, created_at: new Date().toISOString() } as OrderConfirmationAttempt
-      : await ordiumFetch<OrderConfirmationAttempt>(`/orders/${encodeURIComponent(orderId)}/confirmation-attempts${activeStoreId ? `?store_id=${encodeURIComponent(activeStoreId)}` : ''}`, { method: 'POST', body: JSON.stringify(payload) });
+      : await ordiumFetch<OrderConfirmationAttempt>(`/orders/${encodeURIComponent(orderId)}/confirmation-attempts${storeId ? `?store_id=${encodeURIComponent(storeId)}` : ''}`, { method: 'POST', body: JSON.stringify(payload), headers, keepalive: options.keepalive });
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('ordium:confirmation-updated'));
     return result;
   }
@@ -356,8 +537,26 @@ class OrdiumClientService {
   }
 
   async getUsage(): Promise<UsageQuota> {
-    if (DEMO_MODE) { const raw = MockDatabase.getUsage(normalizeEnvironment(this.activeEnvironment)); const now = new Date(); const periodEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1); const limit = raw.orders_quota; const used = raw.orders_used; return { plan_code: 'demo', plan_name: 'ORDIUM Demo', beta_access: true, period_start: new Date(now.getFullYear(), now.getMonth(), 1).toISOString(), period_end: periodEnd.toISOString(), evaluations_used: used, evaluations_limit: limit, evaluations_remaining: Math.max(0, limit - used), percent_used: limit ? Math.min(100, Number(((used / limit) * 100).toFixed(1))) : 100, rate_limit_per_min: Math.round(raw.rate_limit_rps * 60), billing_cycle_resets_in_days: Math.max(0, Math.ceil((periodEnd.getTime() - now.getTime()) / 86400000)), source: 'live' }; }
+    if (DEMO_MODE) { const raw = MockDatabase.getUsage(normalizeEnvironment(this.activeEnvironment)); const now = new Date(); const periodEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1); const limit = raw.orders_quota; const used = raw.orders_used; return { plan_code: 'demo', plan_name: 'ORDIUM Demo', period_start: new Date(now.getFullYear(), now.getMonth(), 1).toISOString(), period_end: periodEnd.toISOString(), evaluations_used: used, evaluations_limit: limit, evaluations_remaining: Math.max(0, limit - used), percent_used: limit ? Math.min(100, Number(((used / limit) * 100).toFixed(1))) : 100, rate_limit_per_min: Math.round(raw.rate_limit_rps * 60), billing_cycle_resets_in_days: Math.max(0, Math.ceil((periodEnd.getTime() - now.getTime()) / 86400000)), source: 'live' }; }
     return ordiumFetch<UsageQuota>('/usage');
+  }
+
+  // Billing is account-wide: the control plane always sends these with the LIVE credential.
+  async getBillingCatalog(): Promise<BillingCatalog> {
+    return ordiumFetch<BillingCatalog>('/billing/catalog');
+  }
+
+  async listBillingPayments(): Promise<BillingPayment[]> {
+    const page = await ordiumFetch<{ items: BillingPayment[] }>('/billing/payments');
+    return page.items;
+  }
+
+  async getBillingPayment(paymentId: string): Promise<BillingPayment> {
+    return ordiumFetch<BillingPayment>(`/billing/payments/${encodeURIComponent(paymentId)}`);
+  }
+
+  async createBillingCheckout(request: BillingCheckoutRequest): Promise<{ payment_id: string; checkout_url: string }> {
+    return ordiumFetch('/billing/checkout', { method: 'POST', body: JSON.stringify(request) });
   }
 
   async getRiskProfile(): Promise<any> {

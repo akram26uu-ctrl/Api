@@ -10,6 +10,7 @@ from app.api.v1.order_outcomes import (
     router as order_outcomes_router,
 )
 from app.api.v1.risk_profile import router as risk_profile_router
+from app.api.v1.phone_lists import router as phone_lists_router
 from app.api.v1.risk_metrics import router as risk_metrics_router
 from app.api.v1.identity_graph import router as identity_graph_router
 from app.api.v1.notifications import router as notifications_router
@@ -25,6 +26,10 @@ from app.api.v1.shipping_settings import router as shipping_settings_router
 from app.api.v1.carrier_webhooks import router as carrier_webhooks_router
 from app.api.v1.shipments import router as shipments_router
 from app.api.v1.shipping_pending import router as shipping_pending_router
+from app.api.v1.analytics import router as analytics_router
+from app.api.v1.geo import router as geo_router
+from app.api.v1.billing import router as billing_router
+from app.api.v1.confirmation_queue import orders_router as confirmation_claims_router, router as confirmation_queue_router
 
 
 router = APIRouter(
@@ -62,3 +67,9 @@ router.include_router(shipping_settings_router)
 router.include_router(carrier_webhooks_router)
 router.include_router(shipments_router)
 router.include_router(shipping_pending_router)
+router.include_router(analytics_router)
+router.include_router(phone_lists_router)
+router.include_router(geo_router)
+router.include_router(billing_router)
+router.include_router(confirmation_queue_router)
+router.include_router(confirmation_claims_router)

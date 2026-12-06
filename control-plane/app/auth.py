@@ -12,6 +12,7 @@ from app.models.membership import Membership
 from app.models.session import Session as DbSession
 from app.models.user import User
 from app.schemas.auth import SessionResponse
+from app.core import permissions
 
 COOKIE_NAME = "ordium_session"
 
@@ -124,4 +125,5 @@ def session_response(db: Session, user: User, membership: Membership) -> Session
         user={"id": user.id, "email": user.email, "first_name": user.first_name, "last_name": user.last_name, "status": user.status},
         organization={"id": org.id, "name": org.name, "merchant_id": org.merchant_id, "country": org.country, "wilaya": org.wilaya, "city": org.city, "website_url": org.website_url, "ecommerce_platform": org.ecommerce_platform, "business_type": org.business_type, "primary_market": org.primary_market, "phone": org.phone, "monthly_orders": org.monthly_orders},
         role=membership.role,
+        permissions=sorted(permissions.effective(membership)),
     )

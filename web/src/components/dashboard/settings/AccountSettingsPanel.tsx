@@ -85,6 +85,15 @@ export const AccountSettingsPanel: React.FC<AccountSettingsPanelProps> = ({ sess
   const savePassword = async (event: React.FormEvent) => {
     event.preventDefault();
     setPasswordFeedback(null);
+    const pw = password.new_password;
+    if (pw.length < 12 || !/[A-Z]/.test(pw) || !/[a-z]/.test(pw) || !/\d/.test(pw)) {
+      setPasswordFeedback({ kind: 'error', text: t('auth.reset.rules', 'At least 12 characters, with an uppercase letter, a lowercase letter and a number.') });
+      return;
+    }
+    if (password.current_password === pw) {
+      setPasswordFeedback({ kind: 'error', text: t('settings.account.password_same', 'اختر كلمة مرور مختلفة عن الحالية.') });
+      return;
+    }
     if (password.new_password !== password.confirm_password) {
       setPasswordFeedback({ kind: 'error', text: t('dashboard.profile.password_mismatch', 'كلمتا المرور الجديدتان غير متطابقتين.') });
       return;
@@ -95,8 +104,23 @@ export const AccountSettingsPanel: React.FC<AccountSettingsPanelProps> = ({ sess
       setPassword({ current_password: '', new_password: '', confirm_password: '' });
       setPasswordFeedback({ kind: 'success', text: t('dashboard.profile.password_saved', 'تم تغيير كلمة المرور.') });
     } catch (error) {
-      setPasswordFeedback({ kind: 'error', text: errorText(error, t('settings.account.password_error', 'لم تتغير كلمة المرور. تحقّق من كلمة المرور الحالية.')) });
+      const wrongCurrent = error instanceof Error && /current password/i.test(error.message);
+      setPasswordFeedback({ kind: 'error', text: wrongCurrent
+        ? t('settings.account.password_wrong_current', 'كلمة المرور الحالية غير صحيحة.')
+        : errorText(error, t('settings.account.password_error', 'لم تتغير كلمة المرور. تحقّق من كلمة المرور الحالية.')) });
     } finally { setSavingPassword(false); }
+  };
+
+  // No current password (signed up with Google, or forgotten): email a reset link to this account.
+  const [sendingReset, setSendingReset] = useState(false);
+  const sendResetLink = async () => {
+    setSendingReset(true); setPasswordFeedback(null);
+    try {
+      await authApi.forgotPassword(session.user.email);
+      setPasswordFeedback({ kind: 'success', text: t('settings.account.reset_sent', 'أرسلنا إلى بريدك رابطًا لاختيار كلمة مرور جديدة، صالحًا 60 دقيقة.') });
+    } catch (error) {
+      setPasswordFeedback({ kind: 'error', text: errorText(error, t('common.error', 'تعذر إكمال العملية.')) });
+    } finally { setSendingReset(false); }
   };
 
   const sessionAction = async (action: () => Promise<unknown>, success: string, reload = true) => {
@@ -162,7 +186,7 @@ export const AccountSettingsPanel: React.FC<AccountSettingsPanelProps> = ({ sess
       <form onSubmit={savePassword} className="settings-card space-y-4">
         <div>
           <h3 className="settings-card-title">{t('settings.account.password_title', 'كلمة المرور')}</h3>
-          <p className="settings-hint mt-1">{t('settings.account.password_hint', '12 حرفًا على الأقل. تغييرها لا يغلق الجلسة الحالية.')}</p>
+          <p className="settings-hint mt-1">{t('settings.account.password_hint_rules', '12 حرفًا على الأقل، فيها حرف كبير وحرف صغير ورقم. بعد التغيير تبقى في هذا الجهاز ونُخرج حسابك من الأجهزة الأخرى، وتصلك رسالة تأكيد على بريدك.')}</p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {([
@@ -179,6 +203,9 @@ export const AccountSettingsPanel: React.FC<AccountSettingsPanelProps> = ({ sess
         </div>
         <div className="settings-actions">
           <FeedbackLine feedback={passwordFeedback} />
+          <button type="button" onClick={() => void sendResetLink()} disabled={sendingReset} className="min-h-10 text-sm text-[var(--ordium-signal)] hover:underline disabled:opacity-60">
+            {t('settings.account.no_current_password', 'لا تعرف كلمة المرور الحالية؟ أرسل رابطًا إلى بريدي')}
+          </button>
           <Button type="submit" variant="outline" isLoading={savingPassword} leftIcon={<LockKeyhole className="w-4 h-4" />}>{t('dashboard.profile.change_password', 'تغيير كلمة المرور')}</Button>
         </div>
       </form>

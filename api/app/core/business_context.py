@@ -66,3 +66,27 @@ def normalize_categories(values: list[str] | None) -> list[str]:
         if category not in result and category != "other":
             result.append(category)
     return result[:20]
+
+
+# Product types a store sells / a product belongs to. "other" stays last.
+PRODUCT_CATEGORIES: tuple[str, ...] = tuple(BUSINESS_CATEGORY_ALIASES)
+
+
+def product_category(value: str | None) -> str | None:
+    """Official category code for ``value`` (code or alias in ar/fr/en), or
+    None when empty. Raises ValueError for anything not in the list."""
+    if value is None or not str(value).strip():
+        return None
+    code = normalize_category(str(value))
+    if code not in BUSINESS_CATEGORY_ALIASES:
+        raise ValueError(f"unknown product category: {value}")
+    return code
+
+
+def product_categories(values: list[str] | None) -> list[str]:
+    result: list[str] = []
+    for value in values or []:
+        code = product_category(value)
+        if code is not None and code not in result:
+            result.append(code)
+    return result

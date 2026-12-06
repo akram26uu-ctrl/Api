@@ -36,9 +36,9 @@ def test_usage_endpoint_returns_beta_free_quota():
         payload = response.json()
         assert payload["plan_code"] == "free"
         assert payload["plan_name"] == "Free"
-        assert payload["beta_access"] is True
-        assert payload["evaluations_limit"] == 1000
+        assert "beta_access" not in payload
+        assert payload["evaluations_limit"] == 20
         assert payload["evaluations_used"] == 0
-        assert payload["evaluations_remaining"] == 1000
+        assert payload["evaluations_remaining"] == 20
     finally:
         db.close()

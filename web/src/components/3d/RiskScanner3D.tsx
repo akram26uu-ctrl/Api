@@ -52,7 +52,7 @@ export const RiskScanner3D: React.FC<RiskScanner3DProps> = ({ className = '' }) 
     // Sweeping laser plane (semi-transparent glowing disc)
     const planeGeo = new THREE.CircleGeometry(3.4, 32);
     const planeMat = new THREE.MeshBasicMaterial({
-      color: 0x6C5CE7,
+      color: 0x22D3EE,
       transparent: true,
       opacity: 0.25,
       side: THREE.DoubleSide
@@ -103,7 +103,7 @@ export const RiskScanner3D: React.FC<RiskScanner3DProps> = ({ className = '' }) 
     }
 
     // Grid Floor
-    const grid = new THREE.GridHelper(20, 20, 0x6C5CE7, 0x1e293b);
+    const grid = new THREE.GridHelper(20, 20, 0x22D3EE, 0x1e293b);
     grid.position.y = -1.2;
     root.add(grid);
 

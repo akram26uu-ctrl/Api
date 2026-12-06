@@ -3,20 +3,22 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select, func, or_
 from sqlalchemy.orm import Session
 from app.core.config import settings
-from app.auth import COOKIE_NAME, _decrypt_dashboard_key, clear_session_cookie, create_session, get_current_session, session_response, set_session_cookie
+from app.core import permissions
+from app.auth import COOKIE_NAME, _decrypt_dashboard_key, _hash_token, clear_session_cookie, create_session, get_current_session, session_response, set_session_cookie
 from app.db import get_db
 from app.models.membership import Membership
 from app.models.session import Session as DbSession
 from app.models.user import User
 from app.models.email_verification import EmailVerificationToken
 from app.models.organization import Organization
-from app.schemas.auth import LoginRequest, RegisterRequest, RegisterResponse, SessionResponse, AccountSettingsUpdateRequest, ChangePasswordRequest, SessionInfo, VerifyEmailRequest, ResendVerificationRequest
+from app.schemas.auth import LoginRequest, RegisterRequest, RegisterResponse, SessionResponse, AccountSettingsUpdateRequest, ChangePasswordRequest, SessionInfo, VerifyEmailRequest, ResendVerificationRequest, ForgotPasswordRequest, ResetPasswordRequest
 from app.services.ordium_api import OrdiumProvisioningClient, OrdiumApiError
 from app.services.passwords import hash_password, verify_password
 from app.client_ip import client_ip
 import secrets
 from app.services.verification import VerificationService
-from app.services.email import send_verification_email, EmailDeliveryError
+from app.services.email import send_verification_email, send_password_reset_email, send_password_changed_email, EmailDeliveryError
+from app.services.password_reset import PasswordResetService
 from collections import defaultdict, deque
 from datetime import datetime, timezone, timedelta
 from threading import Lock
@@ -207,20 +209,89 @@ def _revoke_session_dashboard_keys(db: Session, session: DbSession) -> None:
     except Exception:
         logger.exception("Failed to revoke dashboard API keys for session %s", session.id)
 
+def _revoke_presented_session(db: Session, request: Request, keep_id=None) -> None:
+    """Revoke the session whose cookie this browser sent, when a new session replaces it.
+
+    Signing in again (possibly as a different user on a shared computer) used to leave the
+    previous session valid until it expired. Call after the new session is flushed, so keys
+    the new session reuses are seen as shared and are not revoked.
+    """
+    raw = request.cookies.get(COOKIE_NAME)
+    if not raw:
+        return
+    previous = db.scalar(select(DbSession).where(DbSession.token_hash == _hash_token(raw), DbSession.revoked_at.is_(None)))
+    if previous is None or previous.id == keep_id:
+        return
+    previous.revoked_at = datetime.now(timezone.utc)
+    db.flush()
+    _revoke_session_dashboard_keys(db, previous)
+
+def _send_signup_verification(db: Session, user: User, membership: Membership):
+    token = VerificationService(db).create(user)
+    try:
+        send_verification_email(recipient=user.email, first_name=user.first_name, token=token)
+    except EmailDeliveryError as exc:
+        db.rollback()
+        raise HTTPException(status_code=503, detail="Email verification delivery is temporarily unavailable") from exc
+    db.commit()
+    # Verification tokens are delivered by email. Tests may expose them for automation; local
+    # development requires an explicit opt-in. Staging and production never return tokens.
+    env = settings.environment.strip().lower()
+    expose_token = env == "test" or (env == "development" and settings.expose_verification_token)
+    return _registration_response(user, membership, verification_required=True, verification_token=token if expose_token else None)
+
+
+def _reclaim_unverified_signup(db: Session, user: User, data: RegisterRequest):
+    """A sign-up nobody has verified yet belongs to whoever registers last, not first.
+
+    Otherwise anyone could register a victim's address with a password of their own, wait for
+    the victim to verify it, and then sign in to the victim's workspace with that password.
+    Re-registering replaces the password and workspace details and kills earlier links, so only
+    the mailbox owner's latest sign-up can become the account. Returns None when the account is
+    not an unverified, unprovisioned owner sign-up (the caller answers 409 as before)."""
+    if not settings.require_email_verification or user.status != "pending_verification" or user.email_verified_at is not None:
+        return None
+    membership = db.scalar(select(Membership).where(Membership.user_id == user.id).order_by(Membership.created_at.asc()))
+    if membership is None or membership.role != "owner" or membership.organization.merchant_id is not None:
+        return None
+    now = datetime.now(timezone.utc)
+    for token in db.scalars(select(EmailVerificationToken).where(
+            EmailVerificationToken.user_id == user.id, EmailVerificationToken.used_at.is_(None))):
+        token.used_at = now
+    user.password_hash = hash_password(data.password)
+    user.first_name, user.last_name = data.first_name.strip(), data.last_name.strip()
+    org = membership.organization
+    org.name, org.country = data.organization_name.strip(), data.country.strip()
+    org.wilaya, org.city, org.phone = data.wilaya, data.city, data.phone
+    org.website_url = str(data.website_url) if data.website_url else None
+    org.ecommerce_platform, org.business_type = data.ecommerce_platform, data.business_type
+    org.primary_market, org.monthly_orders = data.primary_market, data.monthly_orders
+    db.flush()
+    return user, membership
+
+
 @router.post("/register", response_model=RegisterResponse, status_code=201)
 def register(data: RegisterRequest, request: Request, response: Response, db: Session = Depends(get_db)):
     _rate_limit(request, "register", 10)
     email = str(data.email).strip().lower()
-    if db.scalar(select(User).where(User.email == email)):
-        raise HTTPException(status_code=409, detail="An account with this email already exists")
+    existing = db.scalar(select(User).where(User.email == email))
+    if existing is not None:
+        reclaimed = _reclaim_unverified_signup(db, existing, data)
+        if reclaimed is None:
+            raise HTTPException(status_code=409, detail="An account with this email already exists")
+        return _send_signup_verification(db, *reclaimed)
     provisioning = OrdiumProvisioningClient()
-    try:
-        merchant_id = provisioning.provision_merchant(name=data.organization_name, email=email, business_type=data.business_type)
-        provisioning.ensure_store(merchant_id)
-    except OrdiumApiError as exc:
-        raise HTTPException(status_code=503, detail="Unable to provision ORDIUM workspace") from exc
-
     user_status = "pending_verification" if settings.require_email_verification else "active"
+    merchant_id = None
+    if user_status == "active":
+        # Without email verification the workspace is needed right away. With it, the
+        # merchant is created only once the address is verified (verify_email), so
+        # abandoned sign-ups never leave orphan merchants behind.
+        try:
+            merchant_id = provisioning.provision_merchant(name=data.organization_name, email=email, business_type=data.business_type)
+            provisioning.ensure_store(merchant_id)
+        except OrdiumApiError as exc:
+            raise HTTPException(status_code=503, detail="Unable to provision ORDIUM workspace") from exc
     user = User(email=email, password_hash=hash_password(data.password), first_name=data.first_name.strip(), last_name=data.last_name.strip(), status=user_status)
     org = Organization(name=data.organization_name.strip(), merchant_id=merchant_id, country=data.country.strip(), wilaya=data.wilaya, city=data.city, website_url=str(data.website_url) if data.website_url else None, ecommerce_platform=data.ecommerce_platform, business_type=data.business_type, primary_market=data.primary_market, phone=data.phone, monthly_orders=data.monthly_orders)
     db.add_all([user, org]); db.flush()
@@ -228,18 +299,7 @@ def register(data: RegisterRequest, request: Request, response: Response, db: Se
     db.add(membership); db.flush()
 
     if user_status != "active":
-        token = VerificationService(db).create(user)
-        try:
-            send_verification_email(recipient=email, first_name=user.first_name, token=token)
-        except EmailDeliveryError as exc:
-            db.rollback()
-            raise HTTPException(status_code=503, detail="Email verification delivery is temporarily unavailable") from exc
-        db.commit()
-        # Verification tokens are delivered by email. Tests may expose them for automation; local
-        # development requires an explicit opt-in. Staging and production never return tokens.
-        env = settings.environment.strip().lower()
-        expose_token = env == "test" or (env == "development" and settings.expose_verification_token)
-        return _registration_response(user, membership, verification_required=True, verification_token=token if expose_token else None)
+        return _send_signup_verification(db, user, membership)
 
     try:
         provisioning.activate_merchant(merchant_id)
@@ -250,12 +310,14 @@ def register(data: RegisterRequest, request: Request, response: Response, db: Se
         raise HTTPException(status_code=503, detail="Workspace provisioning is not ready") from exc
     session, raw = create_session(db, user, dashboard_test_id, dashboard_test_key, dashboard_live_key)
     session.ordium_live_api_key_id = dashboard_live_id
+    _revoke_presented_session(db, request, keep_id=session.id)
     db.commit()
     set_session_cookie(response, raw)
     return _registration_response(user, membership, initial_test_api_key=None, verification_required=False)
 
 @router.post("/verify-email", response_model=SessionResponse)
 def verify_email(
+    request: Request,
     response: Response,
     data: VerifyEmailRequest | None = None,
     token: str | None = None,
@@ -270,10 +332,21 @@ def verify_email(
     if user is None:
         raise HTTPException(status_code=400, detail="Invalid or expired verification token")
     membership = db.scalar(select(Membership).where(Membership.user_id == user.id).order_by(Membership.created_at.asc()))
-    if membership is None or membership.organization.merchant_id is None:
+    if membership is None:
         db.rollback()
         raise HTTPException(status_code=409, detail="Organization provisioning is incomplete")
     provisioning = OrdiumProvisioningClient()
+    organization = membership.organization
+    if organization.merchant_id is None:
+        # Sign-ups that require verification are provisioned here, on first verification.
+        # Provisioning is idempotent per email, so a retry after a failure is safe.
+        try:
+            organization.merchant_id = provisioning.provision_merchant(
+                name=organization.name, email=user.email, business_type=organization.business_type)
+        except OrdiumApiError as exc:
+            db.rollback()
+            raise HTTPException(status_code=503, detail="Workspace activation is temporarily unavailable") from exc
+        db.flush()
     try:
         provisioning.activate_merchant(membership.organization.merchant_id)
         provisioning.ensure_store(membership.organization.merchant_id)
@@ -283,6 +356,7 @@ def verify_email(
         raise HTTPException(status_code=503, detail="Workspace activation is temporarily unavailable") from exc
     session, raw = create_session(db, user, dashboard_test_id, dashboard_test_key, dashboard_live_key)
     session.ordium_live_api_key_id = dashboard_live_id
+    _revoke_presented_session(db, request, keep_id=session.id)
     db.commit()
     set_session_cookie(response, raw)
     return session_response(db, user, membership)
@@ -381,6 +455,7 @@ def login(data: LoginRequest, request: Request, response: Response, db: Session 
         raise HTTPException(status_code=503, detail="Unable to create dashboard session") from exc
     session, raw = create_session(db, user, dashboard_test_id, dashboard_test_key, dashboard_live_key)
     session.ordium_live_api_key_id = dashboard_live_id
+    _revoke_presented_session(db, request, keep_id=session.id)
     db.commit(); set_session_cookie(response, raw)
     return session_response(db, user, membership)
 
@@ -397,6 +472,11 @@ def update_account(
     # copied from client input. The account email is immutable.
     user.first_name = data.first_name.strip()
     user.last_name = data.last_name.strip()
+    if not permissions.has(membership, permissions.SETTINGS_MANAGE):
+        # Team members can change their own name only; organisation details need settings.manage.
+        db.commit()
+        db.refresh(user)
+        return session_response(db, user, membership)
     organization.name = data.organization_name.strip()
     organization.country = data.country.strip()
     organization.wilaya = data.wilaya.strip() if data.wilaya else None
@@ -426,11 +506,14 @@ def update_account(
 @router.post("/change-password", status_code=204)
 def change_password(
     data: ChangePasswordRequest,
+    request: Request,
     response: Response,
     session_data=Depends(get_current_session),
     db: Session = Depends(get_db),
 ):
     _session, user, _membership = session_data
+    # Guessing the current password from a stolen session is throttled like sign-in.
+    _rate_limit(request, "change-password", 10)
     if not verify_password(data.current_password, user.password_hash):
         raise HTTPException(status_code=400, detail="Current password is incorrect")
     if data.current_password == data.new_password:
@@ -449,9 +532,71 @@ def change_password(
     for other_session in other_sessions:
         _revoke_session_dashboard_keys(db, other_session)
         other_session.revoked_at = now
+    # Rotate the current session token too: a copy of this cookie taken before the change
+    # must stop working. The new session keeps the same dashboard keys.
+    rotated, raw = create_session(db, user, _session.ordium_api_key_id)
+    rotated.ordium_live_api_key_id = _session.ordium_live_api_key_id
+    rotated.ordium_api_key_encrypted = _session.ordium_api_key_encrypted
+    rotated.ordium_live_api_key_encrypted = _session.ordium_live_api_key_encrypted
+    _session.revoked_at = now
     db.commit()
-    return Response(status_code=204)
+    _notify_password_changed(user)
+    result = Response(status_code=204)
+    set_session_cookie(result, raw)
+    return result
 
+
+
+def _notify_password_changed(user: User) -> None:
+    # Best effort: the change is already saved; a mail outage must not turn it into an error.
+    try:
+        send_password_changed_email(recipient=user.email, first_name=user.first_name)
+    except EmailDeliveryError:
+        logger.warning("password changed notice delivery failed")
+
+
+_FORGOT_RESPONSE = {"message": "If an account exists for this email, a reset link will be sent."}
+
+
+@router.post("/forgot-password")
+def forgot_password(data: ForgotPasswordRequest, request: Request, db: Session = Depends(get_db)):
+    # Same generic reply for every case so the endpoint never reveals which emails have accounts.
+    _rate_limit(request, "forgot-password", 10)
+    email = str(data.email).strip().lower()
+    user = db.scalar(select(User).where(User.email == email))
+    if user is None or user.status != "active":
+        return _FORGOT_RESPONSE
+    service = PasswordResetService(db)
+    if not service.may_send(user):
+        logger.info("password reset throttled")
+        return _FORGOT_RESPONSE
+    token = service.create(user)
+    try:
+        send_password_reset_email(recipient=user.email, first_name=user.first_name, token=token)
+    except EmailDeliveryError:
+        db.rollback()
+        logger.warning("password reset email delivery failed")
+        return _FORGOT_RESPONSE
+    db.commit()
+    return _FORGOT_RESPONSE
+
+
+@router.post("/reset-password", status_code=204)
+def reset_password(data: ResetPasswordRequest, request: Request, db: Session = Depends(get_db)):
+    _rate_limit(request, "reset-password", 20)
+    user = PasswordResetService(db).consume(data.token.strip())
+    if user is None:
+        raise HTTPException(status_code=400, detail="Invalid or expired reset link")
+    user.password_hash = hash_password(data.new_password)
+    # Whoever held the old password (or a stolen cookie) is signed out everywhere.
+    now = datetime.now(timezone.utc)
+    for open_session in db.scalars(select(DbSession).where(DbSession.user_id == user.id, DbSession.revoked_at.is_(None))).all():
+        _revoke_session_dashboard_keys(db, open_session)
+        open_session.revoked_at = now
+    db.commit()
+    _clear_failed_logins(user.email)
+    _notify_password_changed(user)
+    return Response(status_code=204)
 
 
 @router.get("/export")

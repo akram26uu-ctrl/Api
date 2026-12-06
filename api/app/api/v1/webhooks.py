@@ -11,7 +11,7 @@ from app.models.webhook_delivery import WebhookDelivery
 from app.schemas.webhook import WebhookCreate, WebhookCreateResponse, WebhookResponse, WebhookTestResponse
 from app.services.notification_service import notify
 from app.services.webhook_service import WebhookService
-from app.api.store_scope import requested_store_id
+from app.api.store_scope import ensure_store, requested_store_id
 
 router = APIRouter(prefix="/webhooks", tags=["Webhooks"])
 
@@ -28,6 +28,7 @@ def create_webhook(data: WebhookCreate, db: Session = Depends(get_database), cur
             raise HTTPException(403, "API key is restricted to its store")
     if selected_store is None:
         raise HTTPException(422, "store_id is required")
+    ensure_store(db, current.merchant_id, selected_store)
     try:
         endpoint, secret = WebhookService(db).create_endpoint(current.merchant_id, current.environment, str(data.url), data.events, selected_store)
     except ValueError as exc:

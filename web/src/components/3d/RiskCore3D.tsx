@@ -45,7 +45,7 @@ export const RiskCore3D: React.FC<RiskCore3DProps> = ({ className = '', interact
     // 1. Central Core Sphere (Icosahedron wireframe + inner glowing sphere)
     const innerCoreGeo = new THREE.SphereGeometry(2.4, 32, 32);
     const innerCoreMat = new THREE.MeshBasicMaterial({
-      color: 0x6C5CE7,
+      color: 0x22D3EE,
       transparent: true,
       opacity: 0.25,
       wireframe: false
@@ -66,7 +66,7 @@ export const RiskCore3D: React.FC<RiskCore3DProps> = ({ className = '', interact
 
     // Outer Gyro Rings
     const ring1Geo = new THREE.TorusGeometry(4.2, 0.04, 16, 100);
-    const ring1Mat = new THREE.MeshBasicMaterial({ color: 0x6C5CE7, transparent: true, opacity: 0.6 });
+    const ring1Mat = new THREE.MeshBasicMaterial({ color: 0x22D3EE, transparent: true, opacity: 0.6 });
     const ring1 = new THREE.Mesh(ring1Geo, ring1Mat);
     ring1.rotation.x = Math.PI / 3;
     rootGroup.add(ring1);
@@ -105,7 +105,7 @@ export const RiskCore3D: React.FC<RiskCore3DProps> = ({ className = '', interact
 
     // 3. Dynamic Lines Connecting Orbiting Nodes to the Core
     const lineMat = new THREE.LineBasicMaterial({
-      color: 0x6C5CE7,
+      color: 0x22D3EE,
       transparent: true,
       opacity: 0.22
     });

@@ -1,62 +1,46 @@
+# Environment variables (keep the committed examples)
 .env
 .env.*
 !.env.example
+
+# Node / Vite
 node_modules/
-__pycache__/
-*.py[cod]
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-*.egg-info/
-dist/
-build/
-.vscode/
-.DS_Store
-Thumbs.db
-=======
+.vite/
+**/.vite/
+
 # Python
 __pycache__/
 *.py[cod]
 *.pyo
 *.pyd
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
-# Virtual Environment
+# Virtual environments
 .venv/
 venv/
 env/
-
-# Environment variables
-.env
-
-# VS Code
-.vscode/
-
-# Pytest
-.pytest_cache/
-
-# Mypy
-.mypy_cache/
-
-# Ruff
-.ruff_cache/
 
 # Coverage
 .coverage
 htmlcov/
 
-# Build
+# Build output
 dist/
 build/
-*.egg-info/
 
-# macOS
+# Editors / OS
+.vscode/
 .DS_Store
-
-# Windows
 Thumbs.db
->>>>>>> 4b03b26421016567808815a723eb1b80f19ef75f
 
 # Local tool state
 .claude/
 .impeccable/
 .router/
+.opencode/
+
+# Local credentials must never be committed
+secret.txt

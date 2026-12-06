@@ -297,3 +297,100 @@ def test_sync_polls_least_recently_polled_first(db, monkeypatch):
     polled.clear()
     TrackingService(db).sync_active(limit=10_000)
     assert [t for t in polled if t in (a.tracking_number, b.tracking_number)] == [b.tracking_number, a.tracking_number]
+
+
+def test_sync_asks_bulk_carriers_once_per_account(db, monkeypatch):
+    a, _o, _l, acc = _accepted(db)
+    b, _o2, _l2, _acc2 = _accepted(db)
+    b.carrier_account_id = acc.id
+    db.flush()
+    calls = []
+
+    class Bulk:
+        bulk_tracking_limit = 100
+
+        def get_tracking(self, tracking):
+            raise AssertionError("bulk carriers are not polled one parcel at a time")
+
+        def get_tracking_many(self, trackings):
+            calls.append(list(trackings))
+            return {t: [_ev("in_transit", key=f"{t}:status:en_hub")] for t in trackings}
+
+    monkeypatch.setattr(CarrierAccountService, "adapter_for", lambda self, account: Bulk())
+    TrackingService(db).sync_active(limit=10_000)
+    ours = [call for call in calls if a.tracking_number in call or b.tracking_number in call]
+    assert len(ours) == 1 and {a.tracking_number, b.tracking_number} <= set(ours[0])
+    assert len(ours[0]) == len(set(ours[0]))
+    assert (a.status, b.status) == ("in_transit", "in_transit")
+    assert a.last_polled_at is not None and b.last_polled_at is not None
+
+
+# ---- courier details and cash-on-delivery money stage -----------------------------
+class _Courier:
+    """A courier with bulk status, money stages and details, like Ecotrack."""
+
+    def __init__(self, raw="en_hub", status="in_transit"):
+        self.raw, self.status, self.details_asked = raw, status, 0
+
+    def get_tracking(self, tracking):
+        return [TrackingEvent(self.status, self.raw, None, datetime.now(timezone.utc), f"{tracking}:{self.raw}")]
+
+    def payment_stage(self, raw):
+        return {"livre_non_encaisse": "delivered", "encaisse_non_paye": "collected", "paye_et_archive": "paid"}.get(raw)
+
+    def get_details(self, tracking):
+        from decimal import Decimal
+        from app.services.carriers.base import CarrierDetails
+        self.details_asked += 1
+        return CarrierDetails(delivery_fee=Decimal("600.00"), return_fee=Decimal("250.00"), raw_status=self.raw,
+                              timeline=[{"status": "Expédié", "location": "Blida", "at": "2026-11-19T10:00:00+00:00"}],
+                              remarks=[{"text": "client injoignable", "by": "Ali", "station": "Blida", "at": None}])
+
+
+def test_sync_keeps_courier_details_and_follows_delivered_until_paid(db, monkeypatch):
+    from app.services import tracking_service as tracking_module
+    # Other tests leave active shipments in the shared database: let one sync cover them all,
+    # so "asked again" below can only mean this parcel's details were fetched twice.
+    monkeypatch.setattr(tracking_module, "DETAILS_PER_SYNC", 100_000)
+    s, _order, _l, _acc = _accepted(db)
+    courier = _Courier()
+    monkeypatch.setattr(CarrierAccountService, "adapter_for", lambda self, account: courier)
+    TrackingService(db).sync_active()
+    carrier = s.meta["carrier"]
+    assert (carrier["raw_status"], carrier["delivery_fee"], carrier["return_fee"]) == ("en_hub", "600.00", "250.00")
+    assert carrier["timeline"][0]["location"] == "Blida" and carrier["remarks"][0]["text"] == "client injoignable"
+    asked = courier.details_asked
+    TrackingService(db).sync_active()
+    assert courier.details_asked == asked  # same status: details are not asked again
+    courier.raw, courier.status = "livre_non_encaisse", "delivered"
+    TrackingService(db).sync_active()
+    assert s.status == "delivered" and s.meta["carrier"]["payment_stage"] == "delivered"
+    courier.raw = "encaisse_non_paye"  # still followed after delivery: money collected by the courier
+    TrackingService(db).sync_active()
+    assert s.meta["carrier"]["payment_stage"] == "collected"
+    courier.raw = "paye_et_archive"
+    TrackingService(db).sync_active()
+    assert s.meta["carrier"]["payment_stage"] == "paid"
+    courier.raw = "something_else"  # paid: no longer followed
+    TrackingService(db).sync_active()
+    assert s.meta["carrier"]["raw_status"] == "paye_et_archive"
+
+
+def test_refresh_endpoint_asks_the_courier_now_and_is_throttled(monkeypatch):
+    import tests.test_shipments_api as sa
+    w = sa._world()
+    shipment_id = sa._shipment(w, status="accepted")
+    sid = str(shipment_id)
+    with SessionLocal() as session:
+        row = session.get(Shipment, shipment_id)
+        row.tracking_number = "ECX1"
+        session.commit()
+    courier = _Courier(raw="en_livraison", status="out_for_delivery")
+    monkeypatch.setattr(CarrierAccountService, "adapter_for", lambda self, account: courier)
+    r = client.post(f"{sa.API}/shipments/{sid}/refresh", headers=w["h"])
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["status"] == "out_for_delivery" and body["carrier_status"] == "en_livraison"
+    assert body["delivery_fee"] == "600.00" and body["carrier_name"] == "sb" and body["carrier_remarks"]
+    client.post(f"{sa.API}/shipments/{sid}/refresh", headers=w["h"])
+    assert courier.details_asked == 1  # a second tap within a minute does not call the courier again

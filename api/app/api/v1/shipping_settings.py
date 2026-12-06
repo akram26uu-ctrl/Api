@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies import (
     SHARED_CONFIG_SCOPE_HEADER, get_database, require_api_scope, require_shared_config_write,
+    require_shipping_plan,
 )
 from app.api.store_scope import requested_store_id
 from app.models.api_key import ApiKey
@@ -16,7 +17,7 @@ from app.schemas.shipping import (
 from app.services.audit_service import AuditService
 from app.services.shipping_settings_service import ShippingSettingsService
 
-router = APIRouter(prefix="/shipping", tags=["Shipping"])
+router = APIRouter(prefix="/shipping", tags=["Shipping"], dependencies=[Depends(require_shipping_plan)])
 
 
 def _store(db: Session, api_key: ApiKey, store_id: str | None) -> UUID:

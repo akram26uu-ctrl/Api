@@ -52,7 +52,10 @@ def _legacy_store_compatibility(monkeypatch):
     monkeypatch.setattr(ApiKeyService, "create_key", create_key_with_test_store)
 
 
-FIRST_ORDER_CHECK_SCORES = ("low_quality_identity_score", "suspicious_phone_score", "address_location_mismatch_score")
+FIRST_ORDER_CHECK_SCORES = (
+    "low_quality_identity_score", "suspicious_phone_score", "address_location_mismatch_score",
+    "unverified_address_score",
+)
 
 
 def pytest_configure(config):
@@ -61,6 +64,7 @@ def pytest_configure(config):
         "first_order_checks: keep the typed-data signals (junk name/address, fake phone, "
         "wilaya/commune mismatch) at their production weights",
     )
+    config.addinivalue_line("markers", "plan_limits: enforce the merchant's plan limits (stores, shipping)")
 
 
 @pytest.fixture(autouse=True)
@@ -76,3 +80,14 @@ def _first_order_checks_off_by_default(request, monkeypatch):
     from app.services import risk_service
     off = dataclasses.replace(risk_config.DEFAULT_RISK_PROFILE, **{name: 0 for name in FIRST_ORDER_CHECK_SCORES})
     monkeypatch.setattr(risk_service, "DEFAULT_RISK_PROFILE", off)
+
+
+@pytest.fixture(autouse=True)
+def _plan_limits_off_by_default(request, monkeypatch):
+    """Most tests exercise shipping and multiple stores on a merchant that is on
+    the free plan. Plan limits apply only to tests marked @pytest.mark.plan_limits."""
+    if request.node.get_closest_marker("plan_limits"):
+        return
+    from app.core.billing_plans import Limits
+    from app.services import entitlements
+    monkeypatch.setattr(entitlements, "limits", lambda merchant: Limits(None, None, True))

@@ -397,7 +397,7 @@ def test_reject_out_of_stock_records_non_bad_reason(db):
     assert not is_bad_outcome(outcome.outcome_status, outcome.reason)
 
 
-def test_approve_allowed_for_no_answer_refused_for_unmapped(db):
+def test_approve_allowed_for_no_answer_and_unlinked_products(db):
     merchant, store, _ = _world(db)
     svc = ShippingService(db)
     s = svc.on_decision(_order(db, merchant, store), merchant, RiskDecision.REVIEW)
@@ -405,9 +405,34 @@ def test_approve_allowed_for_no_answer_refused_for_unmapped(db):
     svc.approve(s, "key")
     assert s.hold_reason is None and not (s.meta or {}).get("needs_confirmation") and not (s.meta or {}).get("no_answer")
     s2 = svc.on_decision(_order(db, merchant, store), merchant, RiskDecision.REVIEW)
-    s2.hold_reason = "unmapped_product"
+    s2.hold_reason = "mixed_source"
     with pytest.raises(ShipmentActionRefused):
         svc.approve(s2, "key")
+
+
+def test_without_a_catalogue_unlinked_products_ship_untracked_automatically(db):
+    """A merchant who does not use Ordium's inventory must not have every order held."""
+    merchant, store, account = _world(db)
+    svc = ShippingService(db)
+    s = svc.on_decision(_order(db, merchant, store, [("ANY-SKU", 2)]), merchant, RiskDecision.ALLOW)
+    assert s.hold_reason is None and s.next_attempt_at is not None
+    assert s.fulfillment == "merchant" and s.meta.get("stock") == "untracked" and s.allocations == []
+    assert s.carrier_account_id == account.id
+
+
+def test_accepting_an_unlinked_product_ships_untracked_and_is_not_held_again(db):
+    merchant, store, _ = _world(db)
+    _product(db, merchant, store, "CATALOGUE-1", "merchant")  # the store uses the inventory
+    svc = ShippingService(db)
+    s = svc.on_decision(_order(db, merchant, store, [("NOPE", 1)]), merchant, RiskDecision.ALLOW)
+    assert s.hold_reason == "unmapped_product"
+    svc.approve(s, "key")
+    assert s.hold_reason is None and s.next_attempt_at is not None
+    assert s.fulfillment == "merchant" and s.warehouse_id is None
+    assert (s.meta or {}).get("stock") == "untracked" and (s.meta or {}).get("merchant_approved")
+    # Stock checks at dispatch (or a store re-evaluation) never put it back on hold.
+    svc.allocate_and_reserve(s)
+    assert s.hold_reason is None
 
 
 def test_review_and_reject_held_even_without_carrier(db):

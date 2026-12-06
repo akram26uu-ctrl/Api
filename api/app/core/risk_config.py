@@ -4,6 +4,22 @@ from dataclasses import dataclass
 # and rotate addresses, so unrelated shoppers share IPs over time.
 SHARED_IP_WINDOW_DAYS = 7
 
+# Cross-merchant IP reputation looks further back than the merchant-local link
+# (it needs volume from several merchants), but an address is still reassigned
+# over time: history older than this belongs to a previous holder.
+GLOBAL_IP_WINDOW_DAYS = 30
+
+# When a new order shows risk, earlier open orders that share an identifier
+# with it are scored again (a burst is only visible from its later orders).
+REASSESS_HORIZON_HOURS = 24
+# A refused or fake order re-scores the open orders linked to it; those can be
+# days old (and newer than the refused one).
+REASSESS_OUTCOME_HORIZON_DAYS = 14
+REASSESS_MAX_ORDERS = 10
+# Re-scoring runs inside the new order's request. Once this much time is spent
+# the rest is left for the next order of the burst, which reaches them anyway.
+REASSESS_BUDGET_SECONDS = 0.4
+
 
 def is_mobile_network(network_result) -> bool:
     """Mobile-carrier (CGNAT) IP: many unrelated shoppers behind one address,
@@ -109,6 +125,9 @@ class RiskProfileDefaults:
     low_quality_identity_score: int = 20
     suspicious_phone_score: int = 20
     address_location_mismatch_score: int = 15
+    remote_wilaya_score: int = 10
+    unanswered_confirmation_score: int = 15
+    unverified_address_score: int = 10
 
     review_threshold: int = 50
     reject_threshold: int = 80

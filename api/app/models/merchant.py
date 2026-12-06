@@ -46,15 +46,34 @@ class Merchant(Base):
     )
 
     monthly_order_limit: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=1000, server_default="1000"
+        Integer, nullable=False, default=20, server_default="20"
     )
+
+    # Manual confirmation workspace: retry policy and call window (Africa/Algiers).
+    confirmation_max_attempts: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=4, server_default="4"
+    )
+    confirmation_retry_minutes: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=120, server_default="120"
+    )
+    confirmation_call_start: Mapped[str] = mapped_column(
+        String(5), nullable=False, default="08:00", server_default="08:00"
+    )
+    confirmation_call_end: Mapped[str] = mapped_column(
+        String(5), nullable=False, default="21:00", server_default="21:00"
+    )
+    confirmation_on_max: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="unreachable", server_default="unreachable"
+    )
+
+    # Paid plan (Chargily, prepaid). plan_started_at anchors the monthly order
+    # cycles; when plan_expires_at passes the merchant falls back to the free plan.
+    plan_interval: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    plan_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    plan_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
 
     quota_period_start: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_quota_period_default, server_default=func.date_trunc("month", func.now())
-    )
-
-    beta_access: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=True, server_default="true"
     )
 
     # Shadow mode: True = observe-only (rejections are logged as review),

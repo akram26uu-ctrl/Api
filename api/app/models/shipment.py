@@ -24,6 +24,7 @@ class Shipment(Base):
         CheckConstraint("delivery_type IN ('home', 'stop_desk')", name="ck_shipments_delivery_type"),
         Index("ix_shipments_status_next_attempt", "status", "next_attempt_at"),
         Index("ix_shipments_tracking_number", "tracking_number"),
+        Index("ix_shipments_merchant_env_created", "merchant_id", "environment", "created_at"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)

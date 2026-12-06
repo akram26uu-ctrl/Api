@@ -71,13 +71,14 @@ export const ALGERIAN_WILAYAS: Wilaya[] = [
   { code: 58, nameEn: "El Meniaa", nameFr: "El Meniaa", nameAr: "المنيعة" }
 ];
 
+// Only platforms ORDIUM can actually receive orders from (see the store connection page);
+// anything else uses the custom-store webhook.
 export const ECOMMERCE_PLATFORMS = [
   { id: 'shopify', label: 'Shopify' },
   { id: 'woocommerce', label: 'WooCommerce / WordPress' },
   { id: 'youcan', label: 'YouCan Shop' },
-  { id: 'ecwid', label: 'Ecwid' },
-  { id: 'magento', label: 'Adobe Commerce (Magento)' },
-  { id: 'custom', label: 'Custom In-House API' },
+  { id: 'ayor', label: 'Ayor' },
+  { id: 'custom', label: 'Custom store / API' },
   { id: 'other', label: 'Other / Social Commerce' }
 ];
 

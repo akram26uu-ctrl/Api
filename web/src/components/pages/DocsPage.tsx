@@ -181,7 +181,7 @@ export function verifyOrdiumWebhook(rawBody: Buffer, signatureHeader: string, we
 
             <section className="ordium-card p-5 sm:p-6 space-y-4" aria-labelledby="docs-webhook-heading">
               <div className="flex items-center gap-2">
-                <Code aria-hidden="true" className="w-4 h-4 text-[#958AFF]" />
+                <Code aria-hidden="true" className="w-4 h-4 text-[#7be3f2]" />
                 <h2 id="docs-webhook-heading" className="text-base font-bold text-white">{bidiIsolate(t('pages.docs.webhook_title', 'Webhook signature verification (HMAC-SHA256)'), isRTL)}</h2>
               </div>
               <p className="text-sm text-[#A5B1C3] leading-relaxed max-w-[68ch]">

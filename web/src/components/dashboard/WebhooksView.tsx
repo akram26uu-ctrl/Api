@@ -10,9 +10,11 @@ import { Modal } from '../common/Modal';
 import { LoadingState, EmptyState } from '../common/EmptyState';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { Webhook, Plus, Send, CheckCircle2, AlertCircle, Copy, Trash2, Shield } from 'lucide-react';
+import { usePermissions } from '../../lib/permissions';
 
 export const WebhooksView: React.FC = () => {
   const { t, isRTL } = useLanguage();
+  const access = usePermissions();
   const [endpoints, setEndpoints] = useState<WebhookEndpoint[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -111,7 +113,7 @@ export const WebhooksView: React.FC = () => {
     <div className="dashboard-content space-y-6 sm:space-y-8">
       <section className="dashboard-page-heading">
         <div className="relative z-10 min-w-0">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold tracking-[0.12em] text-[#9D96FF] uppercase">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold tracking-[0.12em] text-[#7be3f2] uppercase">
             <Webhook className="h-4 w-4" />
             <span>{t('dashboard.webhooks.eyebrow', 'تسليم الأحداث')}</span>
             <span className="rounded-full border border-[var(--ordium-signal)]/20 bg-[var(--ordium-signal)]/[0.08] px-2.5 py-1 text-[var(--ordium-signal)] tracking-normal">
@@ -141,7 +143,7 @@ export const WebhooksView: React.FC = () => {
           </div>
         </div>
         <div className="relative z-10 shrink-0">
-          <Button variant="primary" size="md" onClick={() => setIsCreateModalOpen(true)} leftIcon={<Plus className="w-4 h-4" />}>
+          <Button variant="primary" size="md" disabled={!access.isOwner} title={access.isOwner ? undefined : t('dashboard.owner_only', 'يملكها صاحب الحساب فقط')} onClick={() => setIsCreateModalOpen(true)} leftIcon={<Plus className="w-4 h-4" />}>
             {t('dashboard.webhooks.add_endpoint', 'إضافة نقطة اتصال')}
           </Button>
         </div>
@@ -209,7 +211,7 @@ export const WebhooksView: React.FC = () => {
           title={t('dashboard.webhooks.empty_title', 'لا توجد Webhooks مهيأة')}
           description={t('dashboard.webhooks.empty_desc', 'Register your first HTTPS URL to stream risk signals and decisions directly into your backend or order management platform.')}
           actionText={t('dashboard.webhooks.add_endpoint', 'Add Webhook Endpoint')}
-          onAction={() => setIsCreateModalOpen(true)}
+          onAction={access.isOwner ? () => setIsCreateModalOpen(true) : undefined}
           icon={<Webhook className="w-8 h-8 text-[var(--ordium-muted)]" />}
         />
       ) : (
@@ -343,11 +345,12 @@ export const WebhooksView: React.FC = () => {
             </div>
             <div className="space-y-2">
               {[
-                { id: 'order.risk_assessed', title: 'تقييم مخاطر الطلب', desc: 'يصل عند انتهاء تقييم الطلب', code: 'order.risk_assessed' },
-                { id: 'order.outcome.updated', title: 'تحديث نتيجة الطلب', desc: 'يصل عند تسجيل نتيجة التأكيد أو التسليم', code: 'order.outcome.updated' },
-                { id: 'order.shipment.updated', title: 'تحديث حالة الشحنة', desc: 'يصل عند كل تغيير في حالة شحنة الطلب لدى شركة التوصيل', code: 'order.shipment.updated' },
-                { id: '*', title: 'كل الأحداث المتاحة', desc: 'اشترك في جميع أنواع الأحداث المدعومة', code: '*' }
-              ].map(ev => {
+                { id: 'order.risk_assessed', key: 'risk_assessed', title: 'تقييم مخاطر الطلب', desc: 'يصل عند انتهاء تقييم الطلب' },
+                { id: 'order.outcome.updated', key: 'outcome_updated', title: 'تحديث نتيجة الطلب', desc: 'يصل عند تسجيل نتيجة التأكيد أو التسليم' },
+                { id: 'order.updated', key: 'order_updated', title: 'تعديل الطلب', desc: 'يصل عند تعديل بيانات الطلب من لوحة التحكم: الزبون أو العنوان أو المنتجات أو المبلغ' },
+                { id: 'order.shipment.updated', key: 'shipment_updated', title: 'تحديث حالة الشحنة', desc: 'يصل عند كل تغيير في حالة شحنة الطلب لدى شركة التوصيل' },
+                { id: '*', key: 'all', title: 'كل الأحداث المتاحة', desc: 'اشترك في جميع أنواع الأحداث المدعومة' }
+              ].map(item => ({ id: item.id, code: item.id, title: t(`dashboard.webhooks.event.${item.key}.title`, item.title), desc: t(`dashboard.webhooks.event.${item.key}.desc`, item.desc) })).map(ev => {
                 const checked = newEvents.includes(ev.id);
                 return (
                   <label key={ev.id} className={"flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition-colors " + (checked ? 'border-[var(--ordium-signal)]/30 bg-[var(--ordium-signal)]/[0.06]' : 'border-white/[0.09] bg-black/10 hover:border-white/20')}>

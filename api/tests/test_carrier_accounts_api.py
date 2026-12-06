@@ -138,3 +138,63 @@ def test_delete_refused_when_shipment_exists():
         db.commit()
     r = client.delete(f"/api/v1/shipping/carriers/{account_id}", headers=h)
     assert r.status_code == 409 and r.json()["detail"] == "carrier_in_use"
+
+
+# ---- Ecotrack couriers: the merchant links with their own API token -----------------
+def _ecotrack_catalogue(monkeypatch):
+    from app.services.carriers import ecotrack_companies
+
+    monkeypatch.setattr(ecotrack_companies, "COMPANIES", ecotrack_companies.load_companies([
+        {"code": "alpha", "name": "Alpha Express", "base_url": "https://alpha.ecotrack.dz"}]))
+
+
+ALPHA = {"carrier_code": "alpha", "display_name": "Alpha", "credentials": {"api_token": "tok", "auto_validate": True}}
+
+
+def test_link_ecotrack_company_with_merchant_token(monkeypatch):
+    from app.services.carrier_account_service import CarrierAccountService
+    from app.services.carriers.ecotrack import EcotrackCarrier
+
+    _ecotrack_catalogue(monkeypatch)
+    seen = []
+    monkeypatch.setattr(EcotrackCarrier, "validate_credentials", lambda self: seen.append((self.base_url, self.token)))
+    _, store_id, h = _setup(environment="live")
+    listing = client.get("/api/v1/shipping/carriers", headers=h).json()
+    assert [(c["code"], c["platform"]) for c in listing["available"]] == [("alpha", "ecotrack")]
+    r = _link(h, store_id, ALPHA)
+    assert r.status_code == 201, r.text
+    assert seen == [("https://alpha.ecotrack.dz", "tok")]
+    assert "tok" not in r.text
+    with SessionLocal() as db:
+        from app.models.carrier_account import CarrierAccount
+
+        account = db.get(CarrierAccount, UUID(r.json()["id"]))
+        assert "tok" not in account.credentials_encrypted
+        assert CarrierAccountService.decrypt_credentials(account) == {"api_token": "tok", "auto_validate": True}
+
+
+def test_link_ecotrack_reports_why_the_token_was_refused(monkeypatch):
+    from app.services.carriers.base import CarrierApiDisabled, CarrierAuthError, CarrierUnavailable
+    from app.services.carriers.ecotrack import EcotrackCarrier
+
+    _ecotrack_catalogue(monkeypatch)
+    _, store_id, h = _setup(environment="live")
+    for error, status, detail in (
+        (CarrierAuthError("x"), 422, "carrier_auth_failed"),
+        (CarrierApiDisabled("x"), 422, "carrier_api_disabled"),
+        (CarrierUnavailable("x"), 502, "carrier_unreachable"),
+    ):
+        def refuse(self, error=error):
+            raise error
+
+        monkeypatch.setattr(EcotrackCarrier, "validate_credentials", refuse)
+        r = _link(h, store_id, ALPHA)
+        assert (r.status_code, r.json()["detail"]) == (status, detail)
+    assert client.get("/api/v1/shipping/carriers", headers=h).json()["accounts"] == []
+
+
+def test_ecotrack_company_is_not_linkable_in_test_env(monkeypatch):
+    _ecotrack_catalogue(monkeypatch)
+    _, store_id, h = _setup()
+    r = _link(h, store_id, ALPHA)
+    assert r.status_code == 409 and r.json()["detail"] == "carrier_not_available"

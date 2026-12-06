@@ -3,17 +3,33 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ORDIUM — Fraud Detection & Order Risk Intelligence</title>
-    <meta name="description" content="ORDIUM يحلل الهوية والسلوك وإشارات الشبكة والكيانات المرتبطة لمساعدة متاجر التجارة الإلكترونية على اكتشاف الطلبات المشبوهة قبل أن تتحول إلى خسائر." />
-    <meta property="og:title" content="ORDIUM — Fraud Detection & Order Risk Intelligence" />
-    <meta property="og:description" content="ORDIUM يحلل الهوية والسلوك وإشارات الشبكة والكيانات المرتبطة لمساعدة متاجر التجارة الإلكترونية على اكتشاف الطلبات المشبوهة قبل أن تتحول إلى خسائر." />
+    <title>ORDIUM (أورديوم) | كشف الطلبات الوهمية وتقييم مخاطر الطلبات</title>
+    <meta name="description" content="ORDIUM (أورديوم) منصة للمتاجر الجزائرية تقيّم كل طلب دفع عند الاستلام قبل شحنه، وتكشف الطلبات الوهمية والطرود المرفوضة، وتؤكد الطلب مع العميل عبر واتساب." />
+    <meta property="og:site_name" content="ORDIUM" />
+    <meta property="og:url" content="https://www.ordium.dev/" />
+    <meta property="og:locale" content="ar_DZ" />
+    <meta property="og:title" content="ORDIUM (أورديوم) | كشف الطلبات الوهمية وتقييم مخاطر الطلبات" />
+    <meta property="og:description" content="ORDIUM (أورديوم) منصة للمتاجر الجزائرية تقيّم كل طلب دفع عند الاستلام قبل شحنه، وتكشف الطلبات الوهمية والطرود المرفوضة، وتؤكد الطلب مع العميل عبر واتساب." />
     <meta property="og:type" content="website" />
+    <!-- Tells search engines that "ORDIUM" is an organisation and ordium.dev its official site. -->
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://www.ordium.dev/#organization","name":"ORDIUM","alternateName":["Ordium","أورديوم"],"url":"https://www.ordium.dev/","logo":"https://www.ordium.dev/icon-512.png","description":"ORDIUM evaluates cash-on-delivery e-commerce orders before shipping, detects fake orders and refused parcels, and confirms orders with customers on WhatsApp.","areaServed":"DZ"},{"@type":"WebSite","@id":"https://www.ordium.dev/#website","name":"ORDIUM","alternateName":"أورديوم","url":"https://www.ordium.dev/","inLanguage":["ar","fr","en"],"publisher":{"@id":"https://www.ordium.dev/#organization"}}]}</script>
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#080B12" />
+    <!-- One HTML file serves every route, so the canonical URL follows the path
+         (a fixed "/" would mark every page as a duplicate of the home page). -->
+    <link id="canonical" rel="canonical" href="https://www.ordium.dev/" />
+    <script>document.getElementById("canonical").href="https://www.ordium.dev"+(location.pathname.replace(/\/+$/,"")||"/")</script>
+    <link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48" />
+    <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:image" content="https://www.ordium.dev/icon-512.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Fonts load without blocking first paint (display=swap shows system text until they arrive). -->
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"></noscript>
   </head>
-  <body class="bg-[#080B12] text-[#F8FAFC] antialiased selection:bg-[#6C5CE7]/30 selection:text-[#22D3EE] min-h-screen">
+  <body class="bg-[#080B12] text-[#F8FAFC] antialiased selection:bg-[#22d3ee]/30 selection:text-white min-h-screen">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

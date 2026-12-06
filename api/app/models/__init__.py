@@ -40,3 +40,8 @@ from app.models.carrier_warehouse import CarrierWarehouse
 from app.models.product import Product, ProductCarrierLink, StockDeposit, StockLevel, StockMovement
 from app.models.shipment import Shipment, ShipmentEvent
 from app.models.shipping_settings import ShippingRoute, ShippingSettings
+from app.models.phone_list_entry import PhoneListEntry
+from app.models.risk_model import AIReview, RiskModelFeatures, RiskModelVersion
+from app.models.billing import BillingPayment, CreditLot
+from app.models.admin_note import AdminNote
+from app.models.ops_alert import OpsAlertState

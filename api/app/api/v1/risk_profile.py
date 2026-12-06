@@ -121,6 +121,7 @@ def profile_to_response(
         is_active=profile.is_active,
         version=int(profile.version),
         **{field: getattr(profile, field) for field in EXPOSED_SIGNAL_WEIGHTS},
+        ai_review_mode=profile.ai_review_mode,
     )
 
 
@@ -139,6 +140,9 @@ EXPOSED_SIGNAL_WEIGHTS = (
     "unusual_value_score",
     "identity_cluster_score",
     "strong_identity_combination_score",
+    "remote_wilaya_score",
+    "unanswered_confirmation_score",
+    "unverified_address_score",
 )
 
 

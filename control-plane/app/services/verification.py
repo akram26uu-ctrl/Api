@@ -34,7 +34,8 @@ class VerificationService:
         if expires_at <= datetime.now(timezone.utc):
             return None
         user = self.db.get(User, token.user_id)
-        if user is None:
+        # An operator-disabled account (ordi disable) must not come back through an old link.
+        if user is None or user.status == "disabled":
             return None
         token.used_at = datetime.now(timezone.utc)
         user.status = "active"

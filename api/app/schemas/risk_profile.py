@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
@@ -66,6 +68,10 @@ class RiskProfileResponse(BaseModel):
     unusual_value_score: int | None = None
     identity_cluster_score: int | None = None
     strong_identity_combination_score: int | None = None
+    remote_wilaya_score: int | None = None
+    unanswered_confirmation_score: int | None = None
+    unverified_address_score: int | None = None
+    ai_review_mode: str | None = None
     version: int | None = None
 
     is_active: bool
@@ -104,6 +110,10 @@ class RiskProfileUpdate(BaseModel):
     unusual_value_score: int | None = Field(default=None, ge=0, le=100)
     identity_cluster_score: int | None = Field(default=None, ge=0, le=100)
     strong_identity_combination_score: int | None = Field(default=None, ge=0, le=100)
+    remote_wilaya_score: int | None = Field(default=None, ge=0, le=100)
+    unanswered_confirmation_score: int | None = Field(default=None, ge=0, le=100)
+    unverified_address_score: int | None = Field(default=None, ge=0, le=100)
+    ai_review_mode: Literal["off", "shadow", "active"] | None = None
 
     @model_validator(mode="after")
     def validate_thresholds(self):

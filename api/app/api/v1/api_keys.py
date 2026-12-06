@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_database, require_api_scope
+from app.api.store_scope import ensure_store
 from app.models.api_key import ApiKey
 from app.models.store import Store
 from app.schemas.api_key import ApiKeyCreate, ApiKeyCreateResponse, ApiKeyResponse
@@ -32,6 +33,7 @@ def create_api_key(
         raise HTTPException(403, "API key is restricted to its store")
     if store_id is None:
         raise HTTPException(422, "store_id is required")
+    ensure_store(db, current.merchant_id, store_id)
     key, raw = ApiKeyService(db).create_key(current.merchant, data.name, data.environment, data.scopes, store_id=store_id)
     if data.expires_at is not None:
         key.expires_at = data.expires_at
@@ -124,6 +126,10 @@ def rotate_api_key(
     if key.environment != current.environment:
         raise HTTPException(404, "API key not found")
     if selected_store is not None and key.store_id != selected_store:
+        raise HTTPException(404, "API key not found")
+    # Dashboard session keys are managed by the control plane; rotating one would hand out a raw
+    # copy of another user's session credential and break their sign-in (same rule as revoke).
+    if key.key_kind != "customer":
         raise HTTPException(404, "API key not found")
     if not set(key.scopes or []).issubset(set(current.scopes or [])):
         raise HTTPException(403, "The target API key has scopes beyond the permissions of the current API key")

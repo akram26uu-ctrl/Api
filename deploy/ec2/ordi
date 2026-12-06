@@ -1,0 +1,152 @@
+#!/bin/sh
+# ordi: Ordium admin commands over SSH (see: ordi help).
+# Merchant commands run app.admin_cli in the API container; user commands run the
+# Control Plane's app.admin_cli; server commands (logs, errors, restart, disk,
+# cleanup, backup) run here on the host. Every host change is confirmed and audited
+# through the API's hidden `_record` command.
+# Install: cp deploy/ec2/ordi ~/bin/ordi && chmod 755 ~/bin/ordi   (needs the docker group)
+api="${ORDI_API_CONTAINER:-ordium-api-1}"
+cp="${ORDI_CP_CONTAINER:-ordium-control-plane-1}"
+repo="${ORDI_REPO:-$HOME/Api}"
+backups="${ORDI_BACKUPS:-$HOME/ordium-backups}"
+ip="${SSH_CLIENT%% *}"
+by="$(id -un)"
+if [ -t 0 ] && [ -t 1 ]; then tty="-it"; else tty="-i"; fi
+if [ -t 1 ] && [ -z "$NO_COLOR" ]; then B="$(printf '\033[1m')"; R="$(printf '\033[31m')"; G="$(printf '\033[32m')"; N="$(printf '\033[0m')"; else B=""; R=""; G=""; N=""; fi
+
+in_container() { c="$1"; shift; exec docker exec $tty -e ORDI_BY="$by" -e ORDI_IP="$ip" "$c" python -m app.admin_cli "$@"; }
+
+container_of() {
+  case "$1" in
+    api) echo ordium-api-1 ;; web) echo ordium-web-1 ;; cp|control-plane) echo ordium-control-plane-1 ;;
+    worker) echo ordium-webhook-worker-1 ;; ops|ops-watch) echo ordium-ops-watch-1 ;;
+    *) return 1 ;;
+  esac
+}
+
+# Pull `-r reason` out of the arguments (sets REASON, leaves the rest in ARGS).
+parse_reason() {
+  REASON=""; ARGS=""
+  while [ $# -gt 0 ]; do
+    if [ "$1" = "-r" ]; then shift; REASON="$1"; else ARGS="$ARGS $1"; fi
+    [ $# -gt 0 ] && shift
+  done
+}
+
+# confirm "line..." : asks for a reason (unless -r) and a typed yes, from the terminal.
+confirm() {
+  printf '%s\n' "$@"
+  while [ -z "$REASON" ]; do
+    printf 'reason: '; read -r REASON </dev/tty || { echo; echo "cancelled, nothing changed"; exit 1; }
+  done
+  printf 'type yes to apply: '; read -r answer </dev/tty || answer=""
+  [ "$answer" = "yes" ] || { echo "cancelled, nothing changed"; exit 1; }
+}
+
+# record <action> <target> [k=v...] : audit row in the API; fails closed unless ORDI_AUDIT_OPTIONAL=1.
+record() {
+  if ! docker exec -i -e ORDI_BY="$by" -e ORDI_IP="$ip" "$api" python -m app.admin_cli _record "$@" -r "$REASON" >/dev/null; then
+    if [ "$ORDI_AUDIT_OPTIONAL" = "1" ]; then echo "${R}warning: audit not written (API unreachable)${N}"; return 0; fi
+    echo "${R}could not write the audit log (is the API up?) - nothing changed${N}"; exit 1
+  fi
+}
+
+db_url() {  # $1 = DATABASE_URL | WEB_DATABASE_URL ; strips the SQLAlchemy driver (+psycopg)
+  sed -n "s/^$1=//p" "$repo/.env.ec2" | head -1 | sed 's/^"//; s/"$//; s/^\([a-z]*\)+[a-z0-9]*:/\1:/'
+}
+
+cmd_logs() {
+  c="$(container_of "${1:-}")" || { echo "usage: ordi logs <api|web|cp|worker|ops> [lines]"; exit 2; }
+  n="${2:-100}"; case "$n" in *[!0-9]*|'') echo "lines must be a number"; exit 2 ;; esac
+  docker logs --tail "$n" --timestamps "$c" 2>&1
+}
+
+cmd_errors() {
+  h="${1:-24}"; case "$h" in *[!0-9]*|'') echo "hours must be a number"; exit 2 ;; esac
+  for svc in api cp web worker ops; do
+    c="$(container_of $svc)"
+    docker inspect "$c" >/dev/null 2>&1 || continue
+    docker logs --since "${h}h" "$c" 2>&1 | grep -E 'ERROR|CRITICAL|Traceback|Exception|exception' | sed "s/^/$svc|/"
+  done | python3 -c '
+import re, sys, collections
+groups = collections.Counter(); last = {}
+for line in sys.stdin:
+    svc, _, text = line.rstrip("\n").partition("|")
+    key = re.sub(r"[0-9a-f]{8}-[0-9a-f-]{27}|\b\d[\d:.,TZ-]*\b|0x[0-9a-f]+", "#", text)[:140]
+    groups[(svc, key)] += 1; last[(svc, key)] = text[:160]
+if not groups:
+    print("no errors in the last %s h" % sys.argv[1]); sys.exit()
+print("%-7s %5s  %s" % ("service", "count", "message (latest)"))
+for (svc, key), n in groups.most_common(30):
+    print("%-7s %5d  %s" % (svc, n, last[(svc, key)]))
+' "$h"
+}
+
+cmd_restart() {
+  parse_reason "$@"; set -- $ARGS
+  svc="${1:-}"; c="$(container_of "$svc")" || { echo "usage: ordi restart <api|web|cp|worker|ops>"; exit 2; }
+  docker inspect "$c" >/dev/null 2>&1 || { echo "no container $c"; exit 1; }
+  confirm "restart $svc ($c): ~10-30 s of downtime for this service"
+  [ "$svc" = "api" ] && ORDI_AUDIT_OPTIONAL=1
+  record restart "$svc" "container=$c"
+  docker restart "$c" >/dev/null && echo "${G}done: $svc restarted${N}"
+}
+
+cmd_disk() {
+  echo "${B}Disk${N}"; df -h / | sed 's/^/  /'
+  echo "${B}Docker${N}"; docker system df | sed 's/^/  /'
+  echo "${B}Backups${N}"; echo "  $(du -sh "$backups" 2>/dev/null | cut -f1) in $backups ($(ls "$backups" 2>/dev/null | wc -l) files)"
+}
+
+cmd_cleanup() {
+  parse_reason "$@"
+  before="$(df -h / | awk 'NR==2{print $5" used, "$4" free"}')"
+  docker system df
+  confirm "" "delete unused (untagged) docker images and the build cache." \
+          "kept: running containers, tagged rollback copies (ordium-*:pre-*), volumes."
+  record cleanup disk
+  docker image prune -f | tail -1
+  docker builder prune -f | tail -1
+  echo "${G}done: disk was $before, now $(df -h / | awk 'NR==2{print $5" used, "$4" free"}')${N}"
+}
+
+cmd_backup() {
+  parse_reason "$@"
+  free_kb="$(df -Pk "$HOME" | awk 'NR==2{print $4}')"
+  [ "$free_kb" -gt 2000000 ] || { echo "${R}less than 2 GB free - run: ordi cleanup${N}"; exit 1; }
+  mkdir -p "$backups" && chmod 700 "$backups"
+  ts="$(date -u +%Y%m%dT%H%M%SZ)"
+  [ -n "$REASON" ] || REASON="manual backup"
+  record backup database
+  for which in api web; do
+    var=DATABASE_URL; [ "$which" = web ] && var=WEB_DATABASE_URL
+    url="$(db_url $var)"; [ -n "$url" ] || { echo "${R}$var not found in $repo/.env.ec2${N}"; exit 1; }
+    out="$backups/ordi-$which-$ts.dump"
+    printf 'dumping %s database... ' "$which"
+    # The URL goes through the environment, never the command line (visible in ps).
+    export PGDUMP_URL="$url"
+    if docker run --rm -e PGDUMP_URL postgres:17-alpine sh -c 'pg_dump "$PGDUMP_URL" -Fc --no-owner' > "$out" 2>"$out.err" && [ -s "$out" ]; then
+      unset PGDUMP_URL; chmod 600 "$out"; rm -f "$out.err"; echo "${G}$(du -h "$out" | cut -f1)${N}  $out"
+    else
+      unset PGDUMP_URL; echo "${R}failed${N}"; sed 's/postgres[a-z]*:\/\/[^ ]*/<url>/g' "$out.err" | tail -3; rm -f "$out" "$out.err"; exit 1
+    fi
+    # Keep the newest 10 ordi backups of each database (older manual dumps are never touched).
+    ls -1t "$backups"/ordi-$which-*.dump 2>/dev/null | tail -n +11 | xargs -r rm -f
+  done
+  echo "restore: docker run --rm -i -e URL=... postgres:17-alpine pg_restore -d \"\$URL\" --clean --no-owner < file.dump"
+}
+
+case "${1:-}" in
+  user|team|logout|disable|enable|resend|sessions|signups) in_container "$cp" "$@" ;;
+  logs) shift; cmd_logs "$@" ;;
+  errors) shift; cmd_errors "$@" ;;
+  restart) shift; cmd_restart "$@" ;;
+  disk) shift; cmd_disk ;;
+  cleanup) shift; cmd_cleanup "$@" ;;
+  backup) shift; cmd_backup "$@" ;;
+  health)
+    echo "${B}Containers${N}"
+    docker ps -a --filter name=ordium- --format '  {{.Names}}\t{{.Status}}' | sed 's/ordium-//; s/-1\t/\t/' | column -t -s "$(printf '\t')"
+    in_container "$api" "$@" ;;
+  *) in_container "$api" "$@" ;;
+esac

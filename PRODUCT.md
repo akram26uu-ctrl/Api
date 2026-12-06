@@ -41,7 +41,7 @@ Ordium scores every incoming order for fake-order and fraud risk before the merc
 
 ## Brand Commitments
 
-- Name: **ORDIUM** / Ordium. Existing dark interface with violet accent and cyan signal color.
+- Name: **ORDIUM** / Ordium. Dark navy interface in the logo colours only: cyan accent and signal on navy. No violet anywhere.
 
 ## Evidence on Hand
 

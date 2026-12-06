@@ -130,6 +130,10 @@ class ShippingService:
     # ---- creation -----------------------------------------------------
     def on_decision(self, order: Order, merchant: Merchant | None, decision: RiskDecision,
                     notify: bool = True) -> Shipment | None:
+        from app.services.entitlements import shipping_allowed
+        if not shipping_allowed(merchant if merchant is not None else self.db.get(Merchant, order.merchant_id),
+                                getattr(order, "environment", None)):
+            return None  # the plan has no shipping: no shipment, no shipping queue
         settings = None
         needs_decision = decision in (RiskDecision.REVIEW, RiskDecision.REJECT)
         if order.store_id is not None:
@@ -180,6 +184,36 @@ class ShippingService:
             self._notify_hold(shipment)
         if reserve:
             self.allocate_and_reserve(shipment)
+        return shipment
+
+    def on_escalation(self, order: Order, merchant: Merchant | None, decision: RiskDecision) -> Shipment | None:
+        """A later order raised this order's risk decision to review/reject: put its
+        shipment in the merchant's decision queue if it has not left yet."""
+        if decision not in (RiskDecision.REVIEW, RiskDecision.REJECT):
+            return None
+        shipment = self.active_shipment(order.id)
+        if shipment is None:
+            # Never bring back a shipment the merchant cancelled or archived.
+            if self.db.query(Shipment.id).filter(Shipment.order_id == order.id).first() is not None:
+                return None
+            return self.on_decision(order, merchant, decision)
+        # The dispatcher holds this row lock while it talks to the carrier. Waiting for it
+        # would stall order intake behind a carrier call; a shipment being sent is past holding.
+        self.db.flush()
+        shipment = self.db.query(Shipment).filter(Shipment.id == shipment.id).with_for_update(
+            skip_locked=True).populate_existing().first()
+        if shipment is None:
+            return None
+        # Already with the carrier, or the merchant already decided: only the score changes.
+        if shipment.status != "pending_dispatch" or (shipment.meta or {}).get("merchant_approved"):
+            return shipment
+        reason = "rejected" if decision is RiskDecision.REJECT else "review"
+        if shipment.hold_reason != reason:
+            # Like a shipment created on hold: nothing stays reserved until the merchant approves.
+            self.inventory.release(shipment)
+            self._hold(shipment, reason)
+            self._notify_hold(shipment)
+            self.db.flush()
         return shipment
 
     def backfill_decision_holds(self, merchant_id: UUID, environment: str, store_id: UUID | None = None,
@@ -238,10 +272,18 @@ class ShippingService:
         """Reserve stock. With ``account`` only that carrier's warehouses are considered (no fallback)."""
         if (shipment.meta or {}).get("stock") == "reserved":
             return
+        if (shipment.meta or {}).get("ship_unlinked"):
+            return  # the merchant chose to ship without linking: never re-hold it as unmapped
         order = self.db.get(Order, shipment.order_id)
         if order is None or not order.items:
             return
         matched, unmatched = self.inventory.match_items(order.store_id, list(order.items))
+        if unmatched and not matched and not self.inventory.store_has_products(order.store_id):
+            # The merchant does not use Ordium's inventory for this store: every product
+            # is "unlinked", and holding them would stop all automatic shipping. Ship from
+            # the merchant's own location without stock tracking, as approve_unlinked does.
+            self._ship_untracked(shipment, order)
+            return
         if unmatched:
             self._stock_hold(shipment, "unmapped_product")
             return
@@ -296,6 +338,16 @@ class ShippingService:
         shipment.carrier_account_id, shipment.warehouse_id = chosen.id, warehouse.id
         self._reserve(shipment, needs, warehouse.id)
         self._clear_stock_hold_if_reserved(shipment)
+
+    def _ship_untracked(self, shipment: Shipment, order: Order) -> None:
+        primary, _fallback = self.settings_service.resolve_route(
+            order.store_id, order.environment, self._wilaya_code(order))
+        if primary is not None:
+            shipment.carrier_account_id = primary.id
+        shipment.fulfillment, shipment.warehouse_id, shipment.allocations = "merchant", None, []
+        self.inventory._set_state(shipment, "untracked")
+        if shipment.hold_reason == "unmapped_product":
+            self._release_stock_hold(shipment)
 
     def _clear_stock_hold_if_reserved(self, shipment: Shipment) -> None:
         if (shipment.meta or {}).get("stock") in ("reserved", "untracked") and shipment.hold_reason in STOCK_HOLDS:
@@ -519,7 +571,10 @@ class ShippingService:
         self._set_meta(shipment, needs_confirmation=None, no_answer=None,
                        merchant_approved={"by": str(actor_key) if actor_key is not None else None,
                                           "at": _now().isoformat()})
+        # "Accept and send" is the merchant's own decision: send on the next dispatcher
+        # run. The configured hold delay is a window to cancel automatic sends, not this one.
         self._release_hold(shipment)
+        shipment.next_attempt_at = _now()
         self._audit(shipment, action, actor_key)
         self.db.flush()
         if shipment.store_id is not None and self.settings_service.get_or_default(shipment.store_id).reserve_on_accept:
@@ -528,9 +583,24 @@ class ShippingService:
 
     def approve(self, shipment: Shipment, actor_key) -> Shipment:
         self._require_pending(shipment)
+        if shipment.hold_reason == "unmapped_product":
+            return self.approve_unlinked(shipment, actor_key)
         if shipment.hold_reason not in RISK_HOLDS + ("no_answer",):
             raise ShipmentActionRefused("Shipment is not held for review")
         return self._open_for_dispatch(shipment, "approve", actor_key)
+
+    def approve_unlinked(self, shipment: Shipment, actor_key) -> Shipment:
+        """Ship an order whose products are not linked to inventory, from the merchant's own
+        location and without stock tracking (no reservation, no carrier-warehouse stock).
+        Linking the product instead keeps stock counts exact; this is the merchant's choice."""
+        self._require_pending(shipment)
+        if shipment.hold_reason != "unmapped_product":
+            raise ShipmentActionRefused("Shipment is not held for an unlinked product")
+        shipment.fulfillment = "merchant"
+        shipment.warehouse_id = None
+        shipment.allocations = []
+        shipment.meta = {**(shipment.meta or {}), "stock": "untracked", "ship_unlinked": True}
+        return self._open_for_dispatch(shipment, "approve_unlinked", actor_key)
 
     REJECT_REASONS = {
         "review": "risk_decision", "rejected": "risk_decision", "no_answer": "unreachable",
@@ -630,13 +700,15 @@ class ShippingService:
                     found.append(warehouse)
         return found
 
-    def available_warehouses_batch(self, shipments: list[Shipment], orders: dict | None = None) -> dict:
+    def available_warehouses_batch(self, shipments: list[Shipment], orders: dict | None = None,
+                                   by_sku_cache: dict | None = None) -> dict:
         """``available_warehouses`` for many shipments with one product load per store and one
-        stock load for the page (read-only, no locks). Returns {shipment.id: [warehouse]}."""
+        stock load for the page (read-only, no locks). Returns {shipment.id: [warehouse]}.
+        ``by_sku_cache`` ({store_id: products by SKU}) is shared with the caller to avoid reloads."""
         from app.models.product import StockLevel
         orders = orders if orders is not None else {}
         result: dict = {s.id: [] for s in shipments}
-        by_sku_cache: dict = {}
+        by_sku_cache = by_sku_cache if by_sku_cache is not None else {}
         plans: list = []
         product_ids: set = set()
         for shipment in shipments:

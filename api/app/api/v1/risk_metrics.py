@@ -235,3 +235,72 @@ def get_risk_quality(
         "signal_pairs": signal_pairs,
         "overlap_threshold": 0.50,
     }
+
+
+@router.get("/learned-model")
+def get_learned_model_status(
+    store_id: str | None = Query(default=None),
+    db: Session = Depends(get_database),
+    api_key: ApiKey = Depends(require_live_metrics_key),
+):
+    """Progress of the silent learned model, and how its estimates compare
+    with the rules on this merchant's own orders whose outcome is known.
+    It never changes a decision. The model is trained on all merchants, so
+    only its quality is shown, never other merchants' volumes or features."""
+    from sqlalchemy import select
+
+    from app.core.outcomes import BAD_OUTCOME_STATUSES, NON_BAD_REASONS, is_bad_outcome
+    from app.models.order_outcome import OrderOutcome
+    from app.models.risk_model import RiskModelFeatures, RiskModelVersion
+    from app.services.ml.model import auc
+    from app.services.ml.training import MIN_AUC, MIN_LABELLED
+
+    selected_store = requested_store_id(db, api_key, store_id)
+    active = db.scalar(select(RiskModelVersion).where(RiskModelVersion.status == "active"))
+    latest = db.scalar(select(RiskModelVersion).order_by(RiskModelVersion.created_at.desc()).limit(1))
+
+    def summary(version):
+        if version is None:
+            return None
+        report = version.report or {}
+        return {"status": version.status, **{k: report.get(k) for k in ("ready", "reason", "ml_auc", "rules_auc", "trained_at")}}
+
+    scope = [RiskModelFeatures.merchant_id == api_key.merchant_id, RiskModelFeatures.environment == "live"]
+    if selected_store is not None:
+        scope.append(Order.store_id == selected_store)
+    rows = db.execute(
+        select(RiskModelFeatures.ml_probability, RiskModelFeatures.rules_score,
+               OrderOutcome.outcome_status, OrderOutcome.reason)
+        .join(Order, Order.id == RiskModelFeatures.order_id)
+        .join(OrderOutcome, OrderOutcome.order_id == RiskModelFeatures.order_id)
+        .where(*scope)
+        .order_by(RiskModelFeatures.created_at.desc())
+        .limit(20000)
+    ).all()
+    labelled = [r for r in rows if not (r.outcome_status in BAD_OUTCOME_STATUSES and r.reason in NON_BAD_REASONS)]
+    scored = [r for r in labelled if r.ml_probability is not None]
+    comparison = None
+    if len(scored) >= 50:
+        labels = [int(is_bad_outcome(r.outcome_status, r.reason)) for r in scored]
+        ml_auc = auc([r.ml_probability for r in scored], labels)
+        rules_auc = auc([float(r.rules_score) for r in scored], labels)
+        comparison = {
+            "orders": len(scored),
+            "ml_auc": round(ml_auc, 4) if ml_auc is not None else None,
+            "rules_auc": round(rules_auc, 4) if rules_auc is not None else None,
+        }
+    recorded = db.scalar(
+        select(func.count(RiskModelFeatures.id)).join(Order, Order.id == RiskModelFeatures.order_id).where(*scope)
+    )
+    return {
+        "mode": "silent",
+        "required_level": {"min_labelled_orders": MIN_LABELLED, "min_auc": MIN_AUC, "must_beat_rules": True},
+        "active_model": summary(active),
+        "latest_training": summary(latest),
+        "merchant": {
+            "orders_recorded": int(recorded or 0),
+            "orders_with_outcome": len(labelled),
+            "orders_scored_by_model": len(scored),
+            "comparison": comparison,
+        },
+    }

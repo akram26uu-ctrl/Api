@@ -16,130 +16,74 @@ import { Zap, Send, RefreshCw, CheckCircle2, AlertTriangle, ShieldAlert, Sliders
 interface SimulatorViewProps {
   storeId: string | null;
   onOrderCreated?: (order: Order) => void;
+  /** Opens the Orders page in TEST, where simulated orders live. */
+  onViewTestOrders?: () => void;
 }
 
 const simulationOrderId = (prefix = 'SIM') =>
   `ORD-${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
 
-export const SimulatorView: React.FC<SimulatorViewProps> = ({ storeId, onOrderCreated }) => {
+export const SimulatorView: React.FC<SimulatorViewProps> = ({ storeId, onOrderCreated, onViewTestOrders }) => {
   const { t, isRTL } = useLanguage();
   const [mode, setMode] = useState<'form' | 'json'>('form');
   const [isEvaluating, setIsEvaluating] = useState(false);
   const [simulationError, setSimulationError] = useState<string | null>(null);
   const [evaluatedOrder, setEvaluatedOrder] = useState<Order | null>(null);
 
-  // Form State
-  const [formData, setFormData] = useState<CreateOrderRequest>({
-    order_number: simulationOrderId(),
-    amount: 1420.00,
-    currency: 'DZD',
-    customer: {
-      name: 'Arthur Vance',
-      email: 'a.vance99@temp-inbox.net',
-      phone: '0555000001',
-      ip_address: '185.220.101.44',
-      device_id: 'dev_8f0a_tor'
-    },
-    shipping_address: {
-      street1: '742 Evergreen Terrace',
-      city: 'Springfield',
-      state: 'Algiers',
-      postal_code: '16000',
-      country: 'DZ'
+  // Scenarios use Algerian data (names, 05/06/07 numbers, wilaya + commune, DZD amounts),
+  // so the "clean" order really is clean and every signal shown is the one being demonstrated.
+  const scenario = (type: 'clean' | 'tor_device' | 'velocity_vpn' | 'synthetic_cluster'): CreateOrderRequest => {
+    switch (type) {
+      case 'clean':
+        return {
+          order_number: simulationOrderId('CLN'),
+          amount: 4500,
+          currency: 'DZD',
+          customer: { name: 'Yacine Bouallem', email: 'yacine.b@gmail.com', phone: '0661234567', ip_address: '105.235.130.18', device_id: 'dev_android_clean_01' },
+          shipping_address: { street1: 'Cité 20 Août, Bt 5', city: 'Boufarik', state: 'Blida', postal_code: '09000', country: 'DZ' },
+          items: [{ id: 'item-1', name: 'Sac à main', sku: 'BAG-1', quantity: 1, price: 4500 }],
+        };
+      case 'velocity_vpn':
+        return {
+          order_number: simulationOrderId('VEL'),
+          amount: 8900,
+          currency: 'DZD',
+          customer: { name: 'Karim Mansouri', email: 'k.mansouri92@proton.me', phone: '0770998877', ip_address: '198.51.100.22', device_id: 'dev_iphone_vpn_07' },
+          shipping_address: { street1: 'Hai Es Salam, rue 12', city: 'Bir El Djir', state: 'Oran', postal_code: '31000', country: 'DZ' },
+          items: [{ id: 'item-1', name: 'Montre', sku: 'W-1', quantity: 2, price: 4450 }],
+        };
+      case 'synthetic_cluster':
+        return {
+          order_number: simulationOrderId('SYN'),
+          amount: 21900,
+          currency: 'DZD',
+          customer: { name: 'Amine Belkacem', email: 'amine.shop@disposable-mail.org', phone: '0555000001', ip_address: '104.244.72.115', device_id: 'dev_8f0a_tor' },
+          shipping_address: { street1: 'Zone industrielle, lot 3', city: 'Rouiba', state: 'Alger', postal_code: '16000', country: 'DZ' },
+          items: [{ id: 'item-1', name: 'Téléphone', sku: 'PH-1', quantity: 3, price: 7300 }],
+        };
+      default:
+        return {
+          order_number: simulationOrderId('TOR'),
+          amount: 14200,
+          currency: 'DZD',
+          customer: { name: 'Sofiane Haddad', email: 'sofiane.h@temp-inbox.net', phone: '0555000001', ip_address: '185.220.101.44', device_id: 'dev_8f0a_tor' },
+          shipping_address: { street1: 'Cité 1000 logements', city: 'Bab Ezzouar', state: 'Alger', postal_code: '16000', country: 'DZ' },
+          items: [{ id: 'item-1', name: 'Écouteurs', sku: 'EAR-1', quantity: 2, price: 7100 }],
+        };
     }
-  });
+  };
+
+  // Form State
+  const [formData, setFormData] = useState<CreateOrderRequest>(() => scenario('clean'));
 
   const [jsonText, setJsonText] = useState(JSON.stringify(formData, null, 2));
 
   // Presets
   const applyPreset = (type: 'clean' | 'tor_device' | 'velocity_vpn' | 'synthetic_cluster') => {
-    let preset: CreateOrderRequest;
-
-    if (type === 'clean') {
-      preset = {
-        order_number: simulationOrderId('CLN'),
-        amount: 185.50,
-        currency: 'DZD',
-        customer: {
-          name: 'Sarah Connor',
-          email: 'sarah.connor@gmail.com',
-          phone: '0555000002',
-          ip_address: '76.102.19.14',
-          device_id: 'dev_macbook_m3_clean'
-        },
-        shipping_address: {
-          street1: '1200 Wilshire Blvd',
-          city: 'Los Angeles',
-          state: 'Algiers',
-          postal_code: '16000',
-          country: 'DZ'
-        }
-      };
-    } else if (type === 'velocity_vpn') {
-      preset = {
-        order_number: simulationOrderId('VEL'),
-        amount: 890.00,
-        currency: 'DZD',
-        customer: {
-          name: 'Marcus Brody',
-          email: 'm.brody92@proton.me',
-          phone: '0555000003',
-          ip_address: '198.51.100.22',
-          device_id: 'dev_iphone14_vpn'
-        },
-        shipping_address: {
-          street1: '400 Pine St',
-          city: 'Seattle',
-          state: 'Oran',
-          postal_code: '31000',
-          country: 'DZ'
-        }
-      };
-    } else if (type === 'synthetic_cluster') {
-      preset = {
-        order_number: simulationOrderId('SYN'),
-        amount: 2190.00,
-        currency: 'DZD',
-        customer: {
-          name: 'Viktor Reznov',
-          email: 'reznov.supply@disposable-mail.org',
-          phone: '0555000001',
-          ip_address: '104.244.72.115',
-          device_id: 'dev_8f0a_tor'
-        },
-        shipping_address: {
-          street1: '100 Industrial Parkway',
-          city: 'Portland',
-          state: 'Algiers',
-          postal_code: '31000',
-          country: 'DZ'
-        }
-      };
-    } else {
-      // tor_device (default)
-      preset = {
-        order_number: simulationOrderId('TOR'),
-        amount: 1420.00,
-        currency: 'DZD',
-        customer: {
-          name: 'Arthur Vance',
-          email: 'a.vance99@temp-inbox.net',
-          phone: '0555000001',
-          ip_address: '185.220.101.44',
-          device_id: 'dev_8f0a_tor'
-        },
-        shipping_address: {
-          street1: '742 Evergreen Terrace',
-          city: 'Springfield',
-          state: 'Algiers',
-          postal_code: '16000',
-          country: 'DZ'
-        }
-      };
-    }
-
+    const preset = scenario(type);
     setFormData(preset);
     setJsonText(JSON.stringify(preset, null, 2));
+    setEvaluatedOrder(null);
   };
 
   const handleModeChange = (nextMode: 'form' | 'json') => {
@@ -219,9 +163,9 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({ storeId, onOrderCr
       </Modal>
       <div className="dashboard-content space-y-6 sm:space-y-8">
       {/* Simulator workspace header */}
-      <div className="relative overflow-hidden rounded-2xl border border-[var(--ordium-signal)]/15 bg-gradient-to-br from-[var(--ordium-surface)] via-[var(--ordium-surface)] to-[#111827] shadow-2xl">
+      <div className="dashboard-hero relative">
         <div className="absolute -top-20 -end-16 h-40 w-40 rounded-full bg-[var(--ordium-signal)]/8 blur-3xl pointer-events-none" />
-        <div className="relative p-5 sm:p-6">
+        <div className="relative">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 text-start">
             <div className="flex items-start gap-4 min-w-0">
               <div className="w-11 h-11 rounded-xl bg-[var(--ordium-signal)]/10 border border-[var(--ordium-signal)]/20 flex items-center justify-center text-[var(--ordium-signal)] shrink-0">
@@ -433,7 +377,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({ storeId, onOrderCr
                     />
                   </div>
                   <div>
-                    <label className="text-[var(--ordium-muted)] block mb-1">{t('dashboard.simulator.city', 'City')}</label>
+                    <label className="text-[var(--ordium-muted)] block mb-1">{t('dashboard.simulator.commune', 'البلدية')}</label>
                     <input
                       type="text"
                       value={formData.shipping_address?.city || ''}
@@ -445,13 +389,13 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({ storeId, onOrderCr
                     />
                   </div>
                   <div>
-                    <label className="text-[var(--ordium-muted)] block mb-1">{t('dashboard.simulator.postal_code', 'Postal Code')}</label>
+                    <label className="text-[var(--ordium-muted)] block mb-1">{t('dashboard.simulator.wilaya', 'الولاية')}</label>
                     <input
                       type="text"
-                      value={formData.shipping_address?.postal_code || ''}
+                      value={formData.shipping_address?.state || ''}
                       onChange={e => setFormData({
                         ...formData,
-                        shipping_address: { ...formData.shipping_address, postal_code: e.target.value } as any
+                        shipping_address: { ...formData.shipping_address, state: e.target.value } as any
                       })}
                       className="w-full bg-[var(--ordium-canvas)] border border-white/10 rounded-lg p-2 text-white focus:outline-none focus:border-[var(--ordium-signal)]"
                     />
@@ -550,9 +494,16 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({ storeId, onOrderCr
               </div>
 
               {/* Quick API Snippet */}
-              <div className="text-xs font-mono p-3 bg-white/5 rounded-lg text-[var(--ordium-muted)] text-start">
-                {t('dashboard.simulator.saved_prefix', 'Test result saved for order')}{' '}
-                <span dir="ltr" className="text-white font-bold">{evaluatedOrder.order_number}</span>. {t('dashboard.simulator.saved_suffix', 'You can review it on the Orders page.')}
+              <div className="text-xs p-3 bg-white/5 rounded-lg text-[var(--ordium-muted)] text-start flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
+                <p>
+                  {t('dashboard.simulator.saved_prefix', 'Test result saved for order')}{' '}
+                  <span dir="ltr" className="text-white font-bold font-mono">{evaluatedOrder.order_number}</span>. {t('dashboard.simulator.saved_suffix_test', 'تجده في صفحة الطلبات ضمن بيئة TEST، ولا يُحتسب من باقتك.')}
+                </p>
+                {onViewTestOrders && (
+                  <Button variant="outline" size="sm" className="min-h-[44px] shrink-0" onClick={onViewTestOrders}>
+                    {t('dashboard.simulator.view_test_orders', 'عرض في طلبات TEST')}
+                  </Button>
+                )}
               </div>
             </div>
           )}

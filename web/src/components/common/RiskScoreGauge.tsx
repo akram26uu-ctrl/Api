@@ -10,19 +10,32 @@ interface RiskScoreGaugeProps {
   score: number;
   size?: 'sm' | 'md' | 'lg';
   showLabel?: boolean;
+  /** The engine's decision for this score. When given it sets the colour and label, so the
+      gauge always agrees with the merchant's own review/reject thresholds. */
+  decision?: string | null;
 }
 
 export const RiskScoreGauge: React.FC<RiskScoreGaugeProps> = ({
   score,
   size = 'md',
-  showLabel = true
+  showLabel = true,
+  decision
 }) => {
   const { t } = useLanguage();
   const normalized = Math.min(100, Math.max(0, score));
 
   let color = 'var(--ordium-success)';
   let label = t('dashboard.risk_level.low', 'خطر منخفض');
-  if (normalized >= 75) {
+  const band = decision ? String(decision).toUpperCase() : null;
+  if (band === 'REJECT') {
+    color = 'var(--ordium-danger)';
+    label = t('dashboard.risk_level.critical', 'خطر مرتفع جدًا');
+  } else if (band === 'REVIEW') {
+    color = 'var(--ordium-warning)';
+    label = t('dashboard.risk_level.elevated', 'خطر متوسط');
+  } else if (band) {
+    // ALLOW: below the merchant's review threshold, whatever the raw number.
+  } else if (normalized >= 75) {
     color = 'var(--ordium-danger)';
     label = t('dashboard.risk_level.critical', 'خطر مرتفع جدًا');
   } else if (normalized >= 35) {

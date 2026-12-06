@@ -73,3 +73,41 @@ class RiskEventType(str, Enum):
     LOW_QUALITY_IDENTITY = "low_quality_identity"
     SUSPICIOUS_PHONE_NUMBER = "suspicious_phone_number"
     ADDRESS_LOCATION_MISMATCH = "address_location_mismatch"
+    PHONE_BLOCKLISTED = "phone_blocklisted"
+    PHONE_TRUSTLISTED = "phone_trustlisted"
+    REMOTE_DELIVERY_ZONE = "remote_delivery_zone"
+    UNANSWERED_CONFIRMATIONS = "unanswered_confirmations"
+    GLOBAL_PHONE_TRUST = "global_phone_trust"
+    ADDRESS_UNVERIFIED = "address_unverified"
+    AI_REVIEW = "ai_review"
+
+
+class ConfirmationOutcome(str, Enum):
+    CONFIRMED = "confirmed"
+    CANCELLED = "cancelled"
+    NO_ANSWER = "no_answer"
+    CALLBACK = "callback"
+    WRONG_NUMBER = "wrong_number"
+    DUPLICATE = "duplicate"
+    POSTPONED = "postponed"
+    NEEDS_REVIEW = "needs_review"
+
+
+class CancelReason(str, Enum):
+    CHANGED_MIND = "changed_mind"
+    PRICE_TOO_HIGH = "price_too_high"
+    DELIVERY_FEE = "delivery_fee"
+    DELIVERY_TOO_SLOW = "delivery_too_slow"
+    ORDERED_ELSEWHERE = "ordered_elsewhere"
+    NEVER_ORDERED = "never_ordered"
+    OUT_OF_COVERAGE = "out_of_coverage"
+    OTHER = "other"
+    # Automatic cancellation once call attempts are exhausted (on_max = cancel).
+    UNREACHABLE = "unreachable"
+
+
+class QueueState(str, Enum):
+    OPEN = "open"
+    SCHEDULED = "scheduled"
+    UNREACHABLE = "unreachable"
+    CLOSED = "closed"

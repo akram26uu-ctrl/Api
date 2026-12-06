@@ -41,8 +41,21 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     return { error };
   }
 
+  /** Time of the last silent retry; a second failure inside the window shows the fallback. */
+  private lastAutoRetry = 0;
+
   componentDidCatch(error: Error, info: React.ErrorInfo) {
     console.error('ORDIUM UI error', error, info.componentStack);
+    try {
+      sessionStorage.setItem('ordium_last_ui_error', JSON.stringify({ at: new Date().toISOString(), path: window.location.pathname, message: String(error?.message ?? error), stack: String(error?.stack ?? '').slice(0, 2000), componentStack: String(info.componentStack ?? '').slice(0, 2000) }));
+    } catch { /* Storage unavailable. */ }
+    // Transient failures (e.g. while one page unmounts and the next mounts) clear on a
+    // re-render, so retry once silently instead of making the user press "Retry".
+    const now = Date.now();
+    if (now - this.lastAutoRetry > 5000) {
+      this.lastAutoRetry = now;
+      this.setState({ error: null });
+    }
   }
 
   componentDidUpdate(previous: ErrorBoundaryProps) {

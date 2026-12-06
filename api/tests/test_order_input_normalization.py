@@ -113,7 +113,10 @@ def _forms(code, fr, ar):
 @pytest.mark.parametrize("code", sorted(_WILAYAS))
 def test_every_wilaya_resolves_in_every_format(code):
     fr, ar = _WILAYAS[code]
-    failures = [form for form in _forms(code, fr, ar) if resolve_wilaya(form) != code]
+    forms = _forms(code, fr, ar)
+    if int(code) > 58:  # wilayas 59-69 have no postal prefix of their own
+        forms.remove(f"{code}000")
+    failures = [form for form in forms if resolve_wilaya(form) != code]
     assert failures == []
 
 

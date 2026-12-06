@@ -39,3 +39,27 @@ def test_sort_by_risk_orders_by_score_desc():
         assert client.get("/api/v1/orders?sort=bogus", headers=headers).status_code == 422
     finally:
         db.close()
+
+
+def test_list_carries_address_and_confirmation_summary():
+    """The work queue shows wilaya/commune and how far confirmation got for each order."""
+    db = SessionLocal()
+    try:
+        merchant = Merchant(name="QueueConf", email=f"queueconf-{uuid4()}@ordium.local", status=MerchantStatus.ACTIVE)
+        db.add(merchant); db.flush()
+        _, raw = ApiKeyService(db).create_key(merchant=merchant, name="q", environment="live", scopes=["orders:read", "orders:write"])
+        db.commit()
+        headers = {"Authorization": f"Bearer {raw}"}
+        first, second = (client.post("/api/v1/orders", json=_payload(i), headers=headers).json()["order_id"] for i in range(2))
+        for outcome in ("no_answer", "callback_requested"):
+            assert client.post(f"/api/v1/orders/{first}/confirmation-attempts", json={"channel": "manual_call", "outcome": outcome}, headers=headers).status_code == 201
+        rows = {o["order_id"]: o for o in client.get("/api/v1/orders", headers=headers).json()["data"]}
+        assert rows[first]["confirmation_attempts"] == 2
+        assert rows[first]["last_confirmation_outcome"] == "callback_requested"
+        assert rows[second]["confirmation_attempts"] == 0
+        assert rows[second]["last_confirmation_outcome"] is None
+        assert rows[first]["wilaya"] and rows[first]["commune"]
+        single = client.get(f"/api/v1/orders/{first}", headers=headers).json()
+        assert single["confirmation_attempts"] == 2
+    finally:
+        db.close()

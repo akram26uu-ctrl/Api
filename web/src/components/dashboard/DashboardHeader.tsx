@@ -5,10 +5,12 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { AuthSession, Environment, Store } from '../../lib/api/types';
-import { PanelLeft, ChevronDown, Settings, LogOut, Store as StoreIcon, Settings2 } from 'lucide-react';
+import { PanelLeft, ChevronDown, Search, Settings, LogOut, Store as StoreIcon, Settings2 } from 'lucide-react';
 import { LanguageSwitcher } from '../common/LanguageSwitcher';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { NotificationsCenter } from './NotificationsCenter';
+import { Modal } from '../common/Modal';
+import { Button } from '../common/Button';
 
 interface DashboardHeaderProps {
   environment: Environment;
@@ -20,6 +22,7 @@ interface DashboardHeaderProps {
   onOpenAccountSettings: () => void;
   onToggleMobileSidebar?: () => void;
   onNavigate?: (tab: string) => void;
+  onOpenCommand?: () => void;
   title: string;
   session: AuthSession;
   onLogout: () => void;
@@ -35,6 +38,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   onOpenAccountSettings,
   onToggleMobileSidebar,
   onNavigate,
+  onOpenCommand,
   title,
   session,
   onLogout
@@ -43,6 +47,8 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   const locale = language === 'ar' ? 'ar-DZ' : language === 'fr' ? 'fr-DZ' : 'en-GB';
   const [profileOpen, setProfileOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
+  // Switching LIVE/TEST changes which data every screen shows, so it needs a deliberate second step.
+  const [pendingEnv, setPendingEnv] = useState<Environment | null>(null);
 
   useEffect(() => {
     if (!profileOpen) return;
@@ -69,25 +75,33 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   const control = 'min-h-11 lg:min-h-10 rounded-xl border border-white/10 bg-[var(--ordium-surface)]';
 
   return (
-    <header className="dashboard-topbar sticky top-0 z-40 min-h-16 border-b border-white/5 bg-[var(--ordium-canvas)]/95 backdrop-blur-xl px-2 sm:px-6 flex items-center gap-2 sm:gap-4">
-      {/* Start: menu (phones) and the page title */}
-      <div className="flex items-center gap-2 shrink-0 lg:shrink lg:flex-1 lg:min-w-0">
+    <header className="dashboard-topbar sticky top-0 z-40 min-h-16 border-b border-white/5 bg-[var(--ordium-canvas)]/95 backdrop-blur-xl px-4 py-2.5 sm:py-0 sm:px-6 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2.5 sm:gap-4">
+      {/* Start: the page title (phones show it on the first row) and quick search.
+          Phones use two rows: title + actions, then store + environment, so nothing is squeezed. */}
+      <div className="flex items-center gap-2 min-w-0 flex-1 sm:flex-none sm:shrink-0 lg:shrink lg:flex-1">
         {onToggleMobileSidebar && (
           <button
             type="button"
             onClick={onToggleMobileSidebar}
-            className="lg:hidden inline-flex items-center justify-center min-w-11 min-h-11 rounded-xl text-[var(--ordium-muted)] hover:text-white hover:bg-white/5 shrink-0"
+            className="hidden"
             aria-label={t('ui.open_menu', 'Open menu')}
           >
             <PanelLeft aria-hidden="true" className="w-5 h-5 rtl:-scale-x-100" strokeWidth={1.8} />
           </button>
         )}
-        <h1 className="sr-only lg:not-sr-only text-lg font-semibold text-[var(--ordium-text)] truncate">{title}</h1>
+        <h1 className="dashboard-topbar-title truncate min-w-0 flex-1 sm:flex-none sm:sr-only lg:not-sr-only">{title}</h1>
+        {onOpenCommand && (
+          <button type="button" onClick={onOpenCommand} className="dashboard-command-trigger" aria-label={t('dashboard.command.open', 'انتقال سريع')} aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">
+            <Search aria-hidden="true" className="w-4 h-4 shrink-0" />
+            <span className="dashboard-command-trigger-text">{t('dashboard.command.open', 'انتقال سريع')}</span>
+            <kbd dir="ltr">Ctrl K</kbd>
+          </button>
+        )}
       </div>
 
       {/* Workspace context: which store, which environment */}
-      <div className="flex items-center justify-end gap-1.5 sm:gap-2 min-w-0 flex-1 lg:flex-none">
-        <label className={`${control} flex items-center gap-2 ps-2.5 sm:ps-3 pe-1.5 sm:pe-2 min-w-0 flex-1 sm:flex-none cursor-pointer hover:border-white/20 transition-colors focus-within:border-[var(--ordium-signal)]/60`}>
+      <div className="order-last sm:order-none w-full sm:w-auto flex items-center justify-end gap-2.5 sm:gap-2 min-w-0 sm:flex-1 lg:flex-none">
+        <label className={`${control} flex items-center gap-2 ps-3 pe-2 min-w-0 flex-1 sm:flex-none cursor-pointer hover:border-white/20 transition-colors focus-within:border-[var(--ordium-signal)]/60`}>
           <StoreIcon aria-hidden="true" className="w-4 h-4 text-[var(--ordium-signal)] shrink-0" />
           <span className="sr-only">{t('dashboard.header.store_label', 'المتجر')}</span>
           <select
@@ -112,7 +126,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 aria-checked={active}
                 aria-label={env === 'live' ? t('dashboard.header.env_live', 'حقيقية (LIVE)') : t('dashboard.header.env_test', 'تجريبية (TEST)')}
                 title={env === 'live' ? t('dashboard.header.env_live', 'حقيقية (LIVE)') : t('dashboard.header.env_test', 'تجريبية (TEST)')}
-                onClick={() => { if (!active) onEnvironmentChange(env); else if (typeof window !== 'undefined' && !window.matchMedia('(min-width: 640px)').matches) onEnvironmentChange(env === 'live' ? 'test' : 'live'); }}
+                onClick={() => { if (!active) setPendingEnv(env); else if (typeof window !== 'undefined' && !window.matchMedia('(min-width: 640px)').matches) setPendingEnv(env === 'live' ? 'test' : 'live'); }}
                 className={`${active ? 'inline-flex' : 'hidden sm:inline-flex'} items-center gap-1.5 h-9 lg:h-8 px-2 sm:px-2.5 rounded-lg font-mono text-xs font-semibold tracking-wide focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ordium-signal)]/50 transition-colors ${active ? (env === 'test' ? 'bg-[var(--ordium-warning)]/15 text-[var(--ordium-warning)]' : 'bg-[var(--ordium-surface-raised)] text-white') : 'text-[var(--ordium-subtle)] hover:text-white'}`}
               >
                 <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full" style={{ background: active ? tone : 'currentColor', opacity: active ? 1 : 0.5 }} />
@@ -124,7 +138,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
       </div>
 
       {/* End: notifications, language and account */}
-      <div className="flex items-center gap-0.5 sm:gap-2 shrink-0 sm:ps-3 sm:border-s border-white/10">
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 sm:ps-3 sm:border-s border-white/10">
         {selectedStoreId && <NotificationsCenter environment={environment} storeId={selectedStoreId} onNavigate={onNavigate} />}
 
         {/* Phones: the language switcher lives in the side menu. */}
@@ -160,7 +174,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-white truncate">{displayName}</p>
                     <p className="text-xs text-[var(--ordium-muted)] truncate mt-0.5">{session.user.email}</p>
-                    {session.user.role && <p className="text-xs uppercase tracking-wider text-[var(--ordium-subtle)] mt-1.5">{session.user.role}</p>}
+                    {session.role && <p className="text-xs text-[var(--ordium-subtle)] mt-1.5">{t(`team.roles.${session.role}`, session.role)}</p>}
                   </div>
                 </div>
               </div>
@@ -202,6 +216,20 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
         </div>
       </div>
 
+      <Modal
+        isOpen={pendingEnv !== null}
+        onClose={() => setPendingEnv(null)}
+        title={pendingEnv === 'test' ? t('dashboard.header.env_switch_to_test', 'التبديل إلى البيئة التجريبية؟') : t('dashboard.header.env_switch_to_live', 'التبديل إلى البيئة الحقيقية؟')}
+        description={pendingEnv === 'test' ? t('dashboard.header.env_switch_to_test_desc', 'ستعرض الشاشات بيانات تجريبية فقط، ولن تتأثر الطلبات الحقيقية.') : t('dashboard.header.env_switch_to_live_desc', 'ستعرض الشاشات بيانات متجرك الحقيقية، وستؤثر أي إجراءات على طلبات فعلية.')}
+        maxWidth="sm"
+      >
+        <div className="flex flex-col-reverse sm:flex-row gap-2 sm:justify-end">
+          <Button variant="outline" size="md" onClick={() => setPendingEnv(null)}>{t('dashboard.header.env_switch_cancel', 'إلغاء')}</Button>
+          <Button variant="primary" size="md" onClick={() => { if (pendingEnv) onEnvironmentChange(pendingEnv); setPendingEnv(null); }}>
+            {pendingEnv === 'test' ? t('dashboard.header.env_switch_confirm_test', 'نعم، التبديل إلى TEST') : t('dashboard.header.env_switch_confirm_live', 'نعم، التبديل إلى LIVE')}
+          </Button>
+        </div>
+      </Modal>
     </header>
   );
 };

@@ -1,7 +1,7 @@
 """Carrier adapter contract: DTOs, errors, status ordering and the adapter protocol."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 from typing import Protocol
@@ -44,6 +44,10 @@ class CarrierAuthError(CarrierError):
     pass
 
 
+class CarrierApiDisabled(CarrierAuthError):
+    """The token is right but the courier switched API access off for that account."""
+
+
 class CarrierValidationError(CarrierError):
     """Carrier rejected the request; retrying will not help."""
 
@@ -67,6 +71,8 @@ class ShipmentLine:
     sku: str
     name: str
     quantity: int
+    # The product's code at the carrier (ProductCarrierLink.external_product_id), when linked.
+    carrier_ref: str | None = None
 
 
 @dataclass(frozen=True)
@@ -85,6 +91,22 @@ class CarrierShipmentResult:
     tracking_number: str
     label_url: str | None
     raw: dict
+
+
+@dataclass(frozen=True)
+class CarrierDetails:
+    """What a carrier tells about one parcel beyond its status (all optional, shown as given).
+    ``timeline`` rows: {"status", "location", "at"}; ``remarks`` rows: {"text", "by", "station", "at"}."""
+    delivery_fee: Decimal | None = None
+    return_fee: Decimal | None = None
+    raw_status: str | None = None
+    timeline: list = field(default_factory=list)
+    remarks: list = field(default_factory=list)
+    other_fees: Decimal | None = None      # weight, storage, SMS, collection commission, surcharges
+    driver_name: str | None = None
+    driver_phone: str | None = None
+    station: str | None = None             # where the parcel is now
+    reasons: list = field(default_factory=list)  # the courier's reasons (failed attempt, refusal, return)
 
 
 @dataclass(frozen=True)

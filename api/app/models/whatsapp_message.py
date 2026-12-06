@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, Uuid, func
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -16,12 +16,17 @@ class WhatsAppMessage(Base):
 
     __tablename__ = "whatsapp_messages"
     __table_args__ = (
+        # One message per order and kind: the confirmation request and the one-time
+        # "we couldn't reach you" message may coexist, neither can repeat.
+        UniqueConstraint("order_id", "kind", name="uq_whatsapp_messages_order_kind"),
         Index("ix_whatsapp_messages_status_next", "status", "next_attempt_at"),
         Index("ix_whatsapp_messages_merchant_store", "merchant_id", "store_id"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
-    order_id: Mapped[UUID] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), nullable=False, unique=True)
+    order_id: Mapped[UUID] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), nullable=False)
+    # confirmation | unreachable
+    kind: Mapped[str] = mapped_column(String(20), nullable=False, default="confirmation", server_default="confirmation")
     merchant_id: Mapped[UUID] = mapped_column(ForeignKey("merchants.id", ondelete="CASCADE"), nullable=False)
     store_id: Mapped[UUID | None] = mapped_column(ForeignKey("stores.id", ondelete="SET NULL"), nullable=True)
     environment: Mapped[str] = mapped_column(String(10), nullable=False)

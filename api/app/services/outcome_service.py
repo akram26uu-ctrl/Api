@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.outcomes import is_bad_outcome
 from app.models.enums import OrderStatus
 from app.models.order import Order
 from app.models.order_outcome import OrderOutcome
@@ -36,6 +37,22 @@ def cancel_order_shipment(db: Session, order: Order) -> None:
             ShippingService(db).on_cancelled(order)
     except Exception:
         logger.exception("shipping cancel hook failed for order %s", order.id)
+
+
+def reassess_linked_orders(db: Session, order: Order) -> None:
+    """A bad outcome is new evidence about the buyer: score the open orders that
+    share this order's phone, device or address again, and hold the ones that
+    now need a decision. Never allowed to break recording the outcome."""
+    try:
+        with db.begin_nested():
+            from app.models.merchant import Merchant
+            from app.services.order_service import OrderService
+            service = OrderService(db)
+            merchant = db.get(Merchant, order.merchant_id)
+            for reassessment in service.risk_service.reassess_after_outcome(order):
+                service.on_reassessed(reassessment, merchant, order, reason="outcome")
+    except Exception:
+        logger.exception("risk re-assessment failed after outcome of order %s", order.id)
 
 
 def enqueue_outcome_updated(db: Session, order: Order, outcome: OrderOutcome) -> None:
@@ -89,4 +106,7 @@ def record_outcome(
     if outcome_status == "cancelled":
         db.flush()
         cancel_order_shipment(db, order)
+    if is_bad_outcome(outcome_status, reason):
+        db.flush()
+        reassess_linked_orders(db, order)
     return outcome

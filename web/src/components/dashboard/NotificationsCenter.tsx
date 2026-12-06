@@ -46,16 +46,16 @@ export function categoryOf(item: DashboardNotification): NotificationCategory {
 /** Where clicking a notification takes the merchant. */
 export function destinationFor(item: DashboardNotification): string | null {
   const type = item.notification_type || '';
-  if (type === 'shipment.held') return 'pending';
-  if (type.startsWith('order.confirmation.') || type === 'order.whatsapp_failed') return 'confirmation';
+  if (type === 'shipment.held') return 'shipping/pending';
+  if (type.startsWith('order.confirmation.') || type === 'order.whatsapp_failed' || type === 'order.whatsapp_followup_failed') return 'confirmation';
   if (type.startsWith('webhook.')) return 'settings/webhooks';
   if (type.startsWith('security.')) return 'settings/api-keys';
   if (type.startsWith('usage.')) return 'settings/usage';
   switch (categoryOf(item)) {
     case 'orders': return 'orders';
-    case 'shipping': return 'shipments';
+    case 'shipping': return 'shipping/shipments';
     case 'inventory': return 'inventory';
-    case 'integrations': return 'integrations';
+    case 'integrations': return 'settings/integrations';
     default: return null;
   }
 }
@@ -71,6 +71,16 @@ export function localizeNotification(item: DashboardNotification, t: Translate):
     return {
       title: t(`dashboard.notifications.types.risk_${kind}.title`, item.title),
       message: fill(t(`dashboard.notifications.types.risk_${kind}.message`, item.message), { order, score: meta.score }),
+    };
+  }
+  if (type === 'order.received') {
+    const source = String(meta.source ?? '');
+    return {
+      title: t('dashboard.notifications.types.order_received.title', item.title),
+      message: fill(t('dashboard.notifications.types.order_received.message', item.message), {
+        order,
+        source: t(`dashboard.orders.sources.${source}`, source),
+      }),
     };
   }
   if (type.startsWith('order.confirmation.')) {
@@ -159,6 +169,7 @@ export const NotificationsCenter: React.FC<NotificationsCenterProps> = ({ enviro
   const [error, setError] = useState('');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const ref = useRef<HTMLDivElement>(null);
+  const [panelTop, setPanelTop] = useState(64);
   const lastSeenLatest = useRef<string | null | undefined>(undefined);
   const requestId = useRef(0);
 
@@ -297,22 +308,34 @@ export const NotificationsCenter: React.FC<NotificationsCenterProps> = ({ enviro
     <div className="relative shrink-0" ref={ref}>
       <button
         type="button"
-        onClick={() => setOpen(value => !value)}
+        onClick={() => {
+          // Phones: the panel is pinned to the viewport just below the bell, so it can never run off either edge.
+          // Below the whole header: on phones it has two rows and the bell sits on the first.
+          const anchor = ref.current?.closest('header') ?? ref.current;
+          const rect = anchor?.getBoundingClientRect();
+          if (rect) setPanelTop(Math.round(rect.bottom + 8));
+          setOpen(value => !value);
+        }}
         aria-label={t('dashboard.notifications.open', 'فتح الإشعارات')}
         aria-expanded={open}
         aria-haspopup="dialog"
         className="relative p-2 rounded-xl text-[var(--ordium-muted)] hover:text-white hover:bg-white/5 border border-transparent hover:border-white/10 transition-colors"
       >
         <Bell className="w-4 h-4" />
-        {unreadCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-[var(--ordium-danger-fill)] text-xs font-bold text-white flex items-center justify-center border-2 border-[var(--ordium-canvas)]">
-            {unreadCount > 99 ? '99+' : unreadCount}
+        {/* The red count is for alerts that need the merchant (warnings, critical). Plain
+            information such as "new order received" only lights a quiet dot, so a busy
+            store does not bury the alerts that matter under one badge per order. */}
+        {actionable > 0 ? (
+          <span className="absolute -top-0.5 -end-0.5 min-w-4 h-4 px-1 rounded-full bg-[var(--ordium-danger-fill)] text-xs font-bold text-white flex items-center justify-center border-2 border-[var(--ordium-canvas)]">
+            {actionable > 99 ? '99+' : actionable}
           </span>
-        )}
+        ) : unreadCount > 0 ? (
+          <span aria-hidden="true" className="absolute top-1 end-1 w-2 h-2 rounded-full bg-[var(--ordium-signal)] border border-[var(--ordium-canvas)]" />
+        ) : null}
       </button>
 
       {open && (
-        <div role="dialog" aria-label={t('dashboard.notifications.title', 'الإشعارات')} className={`absolute top-full mt-2 z-[80] ${isRTL ? 'left-0' : 'right-0'} w-[min(26rem,calc(100vw-1rem))] overflow-hidden rounded-2xl border border-white/10 bg-[var(--ordium-surface)]/98 shadow-2xl shadow-black/50 backdrop-blur-xl`}>
+        <div role="dialog" aria-label={t('dashboard.notifications.title', 'الإشعارات')} style={{ '--notif-top': `${panelTop}px` } as React.CSSProperties} className={`fixed inset-x-2 top-[var(--notif-top)] max-h-[calc(100dvh-var(--notif-top)-0.5rem)] flex flex-col sm:absolute sm:inset-x-auto sm:top-full sm:mt-2 sm:max-h-none sm:block z-[80] ${isRTL ? 'sm:left-0' : 'sm:right-0'} sm:w-[26rem] overflow-hidden rounded-2xl border border-white/10 bg-[var(--ordium-surface)]/98 shadow-2xl shadow-black/50 backdrop-blur-xl`}>
           <div className="px-4 py-3 border-b border-white/5 flex items-center justify-between gap-3">
             <div className="min-w-0">
               <h2 className="text-sm font-semibold text-white">{t('dashboard.notifications.title', 'الإشعارات')}</h2>
@@ -342,7 +365,7 @@ export const NotificationsCenter: React.FC<NotificationsCenterProps> = ({ enviro
                     className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs border transition-colors ${active ? 'bg-white/10 border-white/15 text-white' : 'border-transparent text-[var(--ordium-muted)] hover:text-white hover:bg-white/5'}`}
                   >
                     {t(`dashboard.notifications.categories.${name}`, name)}
-                    {count > 0 && <span className="min-w-4 px-1 rounded-full bg-white/10 text-[10px] leading-4 text-white">{count > 99 ? '99+' : count}</span>}
+                    {count > 0 && <span className="min-w-4 px-1 rounded-full bg-white/10 text-xs leading-4 text-white">{count > 99 ? '99+' : count}</span>}
                   </button>
                 );
               })}
@@ -353,7 +376,7 @@ export const NotificationsCenter: React.FC<NotificationsCenterProps> = ({ enviro
             </label>
           </div>
 
-          <div className="max-h-[28rem] overflow-y-auto">
+          <div className="min-h-0 flex-1 sm:flex-none max-h-[28rem] overflow-y-auto">
             {loading && items.length === 0 ? (
               <div className="p-8 text-center text-xs text-[var(--ordium-subtle)]">{t('dashboard.notifications.loading', 'جارٍ تحميل الإشعارات…')}</div>
             ) : error && items.length === 0 ? (

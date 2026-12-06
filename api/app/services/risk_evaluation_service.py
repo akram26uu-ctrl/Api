@@ -47,6 +47,12 @@ class RiskEvaluationService:
                 self.repository.db.flush()
             return None
 
+        # The decision in force when the outcome arrived. If a later order of
+        # the same burst raised this order's score while it was still open,
+        # that raised decision is what the merchant saw and acted on, and the
+        # stored events match it, so scores, events and labels stay consistent.
+        # The creation-time verdict is kept in the feature snapshot
+        # ("original_assessment") for anyone who needs the first-look numbers.
         predicted_risky = assessment.decision.value != "allow"
         actual_bad = is_bad_outcome(outcome.outcome_status, getattr(outcome, "reason", None))
         classification = self._classification(predicted_risky, actual_bad)
@@ -244,6 +250,8 @@ class RiskEvaluationService:
         signal_impact: dict[str, int] = {}
         for row in evaluations:
             for event_type, impact in dict(row.get("events", {})).items():
+                if event_type == "ai_review":  # the model's correction, not a rule weight
+                    continue
                 signal_support[event_type] = signal_support.get(event_type, 0) + 1
                 signal_impact[event_type] = signal_impact.get(event_type, 0) + max(0, int(impact))
         eligible = [

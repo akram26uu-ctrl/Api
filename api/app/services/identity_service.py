@@ -67,12 +67,8 @@ class IdentityService:
         is_new_phone = phone_identifier is None
 
         if phone_identifier is None:
-            phone_identifier = PhoneIdentifier(
-                phone=phone,
-            )
-
-            self.phone_repository.create(
-                phone_identifier,
+            phone_identifier = self.phone_repository.create(
+                PhoneIdentifier(phone=phone),
             )
 
         # ---------------------------------------------------------

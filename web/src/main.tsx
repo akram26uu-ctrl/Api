@@ -1,7 +1,8 @@
 import {StrictMode} from 'react';
-import {createRoot} from 'react-dom/client';
+import {createRoot, hydrateRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import './dashboard-2027.css';
 
 // Set the primary locale before React mounts to avoid an LTR flash on first load.
 try {
@@ -11,8 +12,13 @@ try {
   // Ignore non-browser environments.
 }
 
-createRoot(document.getElementById('root')!).render(
+const root = document.getElementById('root')!;
+const app = (
   <StrictMode>
     <App />
-  </StrictMode>,
+  </StrictMode>
 );
+// Public pages arrive pre-rendered (prerender.mjs): hydrate that HTML so it stays on
+// screen while lazy page chunks load. Other routes start empty and render normally.
+if (root.firstElementChild) hydrateRoot(root, app);
+else createRoot(root).render(app);

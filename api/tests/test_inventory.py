@@ -343,3 +343,130 @@ def test_stock_import_errors_are_recorded(ctx):
     acc.last_error = None
     InventoryService(db).refresh_store(store_id, "test", lambda a: Broken())
     assert acc.last_error == "boom" and acc.status == "active"
+
+
+# ---- regression tests -------------------------------------------------------
+def _info(ext, sku, wh="ORN", on_hand=5, name="N"):
+    from app.services.carriers.base import StockInfo
+    return StockInfo(ext, sku, name, wh, on_hand)
+
+
+def test_import_adopts_carrier_id_for_product_linked_under_other_id(ctx):
+    """F1: a manual link (external id = SKU) is updated, not duplicated, across warehouses."""
+    from app.models.product import ProductCarrierLink
+    db, merchant_id, store_id, _ = ctx
+    acc = _account(db, merchant_id, store_id)
+    p = _product(db, merchant_id, store_id, "SNK-BLK-42")
+    db.add(ProductCarrierLink(product_id=p.id, carrier_account_id=acc.id, external_product_id="SNK-BLK-42"))
+    db.flush()
+    svc = InventoryService(db)
+    svc.import_carrier_stock(acc, [_info("P2", "snk-blk-42", "ORN", 12), _info("P2", "SNK-BLK-42", "ALG", 3)])
+    links = db.query(ProductCarrierLink).filter_by(carrier_account_id=acc.id).all()
+    assert [(l.product_id, l.external_product_id) for l in links] == [(p.id, "P2")]
+    assert sorted(l.on_hand for l in db.query(StockLevel).filter_by(product_id=p.id)) == [3, 12]
+    svc.import_carrier_stock(acc, [_info("P2", "SNK-BLK-42", "ORN", 12)])  # idempotent
+    assert db.query(ProductCarrierLink).filter_by(carrier_account_id=acc.id).count() == 1
+
+
+def test_import_without_sku_reuses_product_keyed_by_external_id(ctx):
+    """F2: a SKU-less carrier item matches an existing product whose SKU is the carrier id."""
+    db, merchant_id, store_id, _ = ctx
+    acc = _account(db, merchant_id, store_id)
+    p = _product(db, merchant_id, store_id, "p9")
+    svc = InventoryService(db)
+    svc.import_carrier_stock(acc, [_info("P9", "", "ORN", 4), _info("P9", "", "ALG", 1)])
+    assert [x.id for x in db.query(Product).filter_by(store_id=store_id)] == [p.id]
+    assert sorted(l.on_hand for l in db.query(StockLevel).filter_by(product_id=p.id)) == [1, 4]
+    svc.import_carrier_stock(acc, [_info("Q1", None, "ORN", 2), _info("Q1", None, "ALG", 2)])
+    assert db.query(Product).filter_by(store_id=store_id, sku="Q1").count() == 1
+
+
+def test_stock_refresh_without_store_refreshes_all_stores():
+    """F4: refresh=1 with no store selected syncs every store of the merchant."""
+    _, store_id, h = _setup(unbound=True)
+    acc = client.post(f"/api/v1/shipping/carriers?store_id={store_id}", headers=h, json={
+        "carrier_code": "sandbox", "display_name": "x", "credentials": {"api_token": "test_abc"}}).json()
+    assert "id" in acc, acc
+    with SessionLocal() as db:  # carrier stock drifted since the initial import
+        level = db.query(StockLevel).join(Product, Product.id == StockLevel.product_id).filter(
+            Product.store_id == store_id, Product.sku == "SNK-BLK-41").one()
+        level.on_hand = 1
+        db.commit()
+    r = client.get("/api/v1/inventory/stock?refresh=1", headers=h)
+    assert r.status_code == 200, r.text
+    assert {row["sku"]: row for row in r.json()}["SNK-BLK-41"]["total_on_hand"] == 25
+
+
+def test_stock_inbound_from_pending_deposits(ctx):
+    """F5: deposits not yet received show as inbound, per warehouse."""
+    db, merchant_id, store_id, h = ctx
+    acc = _account(db, merchant_id, store_id)
+    orn = db.query(CarrierWarehouse).filter_by(carrier_account_id=acc.id, external_id="ORN").one()
+    alg = db.query(CarrierWarehouse).filter_by(carrier_account_id=acc.id, external_id="ALG").one()
+    _product(db, merchant_id, store_id, "INB-1", on_hand=2, warehouse_id=orn.id)
+    for status, wh, qty in (("in_transit", orn, 5), ("counting", alg, 3), ("received", orn, 100)):
+        db.add(StockDeposit(merchant_id=merchant_id, carrier_account_id=acc.id, warehouse_id=wh.id,
+                            reference=status, status=status, lines=[{"sku": " inb-1 ", "quantity": qty}]))
+    db.commit()
+    rows = client.get(f"/api/v1/inventory/stock?store_id={store_id}", headers=h).json()
+    row = [r for r in rows if r["sku"] == "INB-1"][0]
+    assert row["total_inbound"] == 8 and row["total_on_hand"] == 2
+    locs = {l["warehouse_name"]: l for l in row["locations"]}
+    assert (locs["ORN"]["on_hand"], locs["ORN"]["inbound"]) == (2, 5)
+    assert (locs["ALG"]["on_hand"], locs["ALG"]["reserved"], locs["ALG"]["inbound"]) == (0, 0, 3)
+
+
+def test_carrier_stock_without_link_is_not_unmapped(ctx):
+    """F6: carrier stock rows (e.g. a received deposit) make a product shippable without a link."""
+    db, merchant_id, store_id, h = ctx
+    acc = _account(db, merchant_id, store_id)
+    wh = db.query(CarrierWarehouse).filter_by(carrier_account_id=acc.id, external_id="ORN").one()
+    _product(db, merchant_id, store_id, "DEP-1", on_hand=7, warehouse_id=wh.id)
+    _product(db, merchant_id, store_id, "BARE-1")
+    _product(db, merchant_id, store_id, "OWN-1", on_hand=4)  # merchant-location stock only
+    db.commit()
+    by = {r["sku"]: r for r in client.get(f"/api/v1/inventory/stock?store_id={store_id}", headers=h).json()}
+    assert by["DEP-1"]["status"] == "ok"
+    assert by["BARE-1"]["status"] == "unmapped" and by["OWN-1"]["status"] == "unmapped"
+
+
+def test_unmapped_products_checked_per_store():
+    """F8: a SKU known in store A is still unmapped in store B."""
+    merchant_id, store_a, h = _setup(unbound=True)
+    with SessionLocal() as db:
+        store_b = Store(merchant_id=merchant_id, name="B", slug=f"s-{uuid4().hex[:8]}")
+        db.add(store_b)
+        db.flush()
+        _product(db, merchant_id, store_a, "ZED-1")
+        s, order = _shipment(db, merchant_id, store_b.id)
+        s.hold_reason = "unmapped_product"
+        order.items.append(OrderItem(sku="zed-1", product_name="Zed", quantity=1, unit_price=Decimal("1")))
+        s2, order2 = _shipment(db, merchant_id, store_a)
+        s2.hold_reason = "unmapped_product"
+        order2.items.append(OrderItem(sku="ZED-1", product_name="Zed", quantity=1, unit_price=Decimal("1")))
+        db.commit()
+    r = client.get("/api/v1/inventory/products/unmapped", headers=h)
+    assert r.status_code == 200 and r.json() == [{"sku": "zed-1", "display_sku": "zed-1", "name": "Zed"}]
+
+
+def test_product_list_includes_carrier_links_and_linking_clears_unmapped():
+    import tests.test_shipments_api as sa
+    from app.models.product import Product
+    w = sa._world(scopes=("inventory:read", "inventory:write", "shipping:read"))
+    with SessionLocal() as db:
+        p = Product(merchant_id=w["merchant"], store_id=w["store"], sku="CAR-1", name="Box", fulfillment="carrier")
+        db.add(p)
+        db.commit()
+        pid = str(p.id)
+    stock = sa.client.get("/api/v1/inventory/stock", headers=w["h"]).json()
+    assert next(r for r in stock if r["product_id"] == pid)["status"] == "unmapped"
+    listed = sa.client.get("/api/v1/inventory/products", headers=w["h"]).json()
+    assert next(x for x in listed if x["id"] == pid)["links"] == []
+    r = sa.client.post(f"/api/v1/inventory/products/{pid}/links", headers=w["h"],
+                       json={"carrier_account_id": str(w["account"]), "external_product_id": "CAR-1"})
+    assert r.status_code == 201, r.text
+    listed = sa.client.get("/api/v1/inventory/products", headers=w["h"]).json()
+    assert next(x for x in listed if x["id"] == pid)["links"] == [
+        {"carrier_account_id": str(w["account"]), "external_product_id": "CAR-1"}]
+    stock = sa.client.get("/api/v1/inventory/stock", headers=w["h"]).json()
+    assert next(r for r in stock if r["product_id"] == pid)["status"] != "unmapped"

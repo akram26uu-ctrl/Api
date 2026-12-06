@@ -5,7 +5,7 @@
 import { ordiumFetch } from './client';
 import { id, json, withStore } from './queryHelpers';
 import type {
-  CarrierAccount, CarrierListResponse, CarrierWarehouse, NextPickup, PendingAction, PendingListResponse,
+  CarrierAccount, CarrierListResponse, CarrierWarehouse, NextPickup, PendingAction, PendingItem, PendingListResponse,
   Shipment, ShipmentActionResponse, ShipmentListResponse, ShippingRoute, ShippingRouteWrite, ShippingSettings, ShippingSettingsUpdate,
 } from './types';
 
@@ -40,12 +40,17 @@ export const shippingApi = {
     ordiumFetch<Shipment>(withStore(`/shipping/shipments/${id(shipmentId)}`)),
   dispatchOrder: (orderId: string) =>
     ordiumFetch<ShipmentActionResponse>(withStore('/shipping/shipments'), json('POST', { order_id: orderId })),
+  /** Asks the courier now (status, fees, places, remarks); at most once a minute per parcel. */
+  refreshShipment: (shipmentId: string) =>
+    ordiumFetch<Shipment>(withStore(`/shipping/shipments/${id(shipmentId)}/refresh`), json('POST')),
   retryShipment: (shipmentId: string) =>
     ordiumFetch<ShipmentActionResponse>(withStore(`/shipping/shipments/${id(shipmentId)}/retry`), json('POST')),
   cancelShipment: (shipmentId: string) =>
     ordiumFetch<Shipment>(withStore(`/shipping/shipments/${id(shipmentId)}/cancel`), json('POST')),
   nextPickups: () => ordiumFetch<{ data: NextPickup[] }>(withStore('/shipping/next-pickups')),
 
+  linkPendingItem: (shipmentId: string, body: { item_id: string; product_id?: string; create?: boolean }) =>
+    ordiumFetch<PendingItem>(withStore(`/shipping/pending/${id(shipmentId)}/link-item`), json('POST', body)),
   listPending: (query: { reason?: 'review' | 'stock' | 'rejected'; page?: number; limit?: number } = {}) =>
     ordiumFetch<PendingListResponse>(withStore('/shipping/pending', query)),
   /** action 'dispatch-from' requires body `{ warehouse_id }`. */

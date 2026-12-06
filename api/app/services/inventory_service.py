@@ -62,6 +62,12 @@ class InventoryService:
         key = self.normalize_sku(sku)
         return self._products_by_sku(store_id).get(key) if key else None
 
+    def store_has_products(self, store_id: UUID | None) -> bool:
+        """Whether the merchant keeps an Ordium product catalogue for this store at all."""
+        if store_id is None:
+            return False
+        return self.db.query(Product.id).filter(Product.store_id == store_id).first() is not None
+
     def match_items(self, store_id: UUID, items: list[OrderItem]) -> tuple[list[tuple[OrderItem, Product]], list[OrderItem]]:
         by_sku = self._products_by_sku(store_id)
         matched, unmatched = [], []
@@ -105,8 +111,11 @@ class InventoryService:
         self.db.flush()  # sessions here do not autoflush; warehouses may be pending
         warehouses = {w.external_id: w for w in self.db.query(CarrierWarehouse).filter(
             CarrierWarehouse.carrier_account_id == account.id)}
-        links = {l.external_product_id: l for l in self.db.query(ProductCarrierLink).filter(
-            ProductCarrierLink.carrier_account_id == account.id)}
+        links: dict[str, ProductCarrierLink] = {}
+        links_by_product: dict[UUID, ProductCarrierLink] = {}
+        for l in self.db.query(ProductCarrierLink).filter(ProductCarrierLink.carrier_account_id == account.id):
+            links[l.external_product_id] = l
+            links_by_product[l.product_id] = l
         by_sku = self._products_by_sku(account.store_id)
         increased: set = set()
         decreased: set = set()
@@ -115,14 +124,15 @@ class InventoryService:
             if warehouse is None:
                 continue
             link = links.get(info.external_product_id)
-            key = self.normalize_sku(info.sku)
+            # Items without a SKU are registered under their carrier product id.
+            sku = (info.sku or "").strip() or info.external_product_id.strip()
+            key = self.normalize_sku(sku)
             product = self.db.get(Product, link.product_id) if link else None
             if product is None and key:
                 product = by_sku.get(key)
             if product is None:
                 product = Product(merchant_id=account.merchant_id, store_id=account.store_id,
-                                  sku=(info.sku or info.external_product_id).strip(), name=info.name,
-                                  fulfillment="carrier")
+                                  sku=sku, name=info.name or sku, fulfillment="carrier")
                 self.db.add(product)
                 self.db.flush()
                 if key:
@@ -130,9 +140,17 @@ class InventoryService:
             elif product.fulfillment != "carrier":
                 product.fulfillment = "carrier"
             if link is None:
-                link = ProductCarrierLink(product_id=product.id, carrier_account_id=account.id,
-                                          external_product_id=info.external_product_id)
-                self.db.add(link)
+                link = links_by_product.get(product.id)
+                if link is not None:
+                    # Linked earlier under another id (e.g. manually by SKU): adopt the carrier's real id.
+                    if links.get(link.external_product_id) is link:
+                        del links[link.external_product_id]
+                    link.external_product_id = info.external_product_id
+                else:
+                    link = ProductCarrierLink(product_id=product.id, carrier_account_id=account.id,
+                                              external_product_id=info.external_product_id)
+                    self.db.add(link)
+                    links_by_product[product.id] = link
                 links[info.external_product_id] = link
             level = self._level(product.id, warehouse.id, create=True)
             new_on_hand = max(info.on_hand, level.reserved)
@@ -242,6 +260,8 @@ class InventoryService:
             return
         increased: set = set()
         for product_id, warehouse_id, qty in self._parsed(shipment):
+            if self.db.get(Product, product_id) is None:
+                continue  # product deleted while the parcel was out: nothing to put back
             self._level(product_id, warehouse_id, create=True).on_hand += qty
             self._move(product_id, warehouse_id, qty, "return", shipment_id=shipment.id)
             increased.add(product_id)

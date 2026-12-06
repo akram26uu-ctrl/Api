@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, func
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -309,6 +309,17 @@ class RiskProfile(Base):
     low_quality_identity_score: Mapped[int] = mapped_column(Integer, nullable=False, default=20, server_default="20")
     suspicious_phone_score: Mapped[int] = mapped_column(Integer, nullable=False, default=20, server_default="20")
     address_location_mismatch_score: Mapped[int] = mapped_column(Integer, nullable=False, default=15, server_default="15")
+
+    # Delivery to the far south: long transit, costly returns.
+    remote_wilaya_score: Mapped[int] = mapped_column(Integer, nullable=False, default=10, server_default="10")
+    # A phone that keeps ignoring confirmation requests.
+    unanswered_confirmation_score: Mapped[int] = mapped_column(Integer, nullable=False, default=15, server_default="15")
+    # Wilaya or commune not found in the official list.
+    unverified_address_score: Mapped[int] = mapped_column(Integer, nullable=False, default=10, server_default="10")
+
+    # Language-model review of each order: off | shadow (stored and shown as
+    # advice) | active (its verdict becomes the final score and decision).
+    ai_review_mode: Mapped[str] = mapped_column(String(10), nullable=False, default="shadow", server_default="shadow")
 
     # ---------------------------------------------------------
     # Decision thresholds

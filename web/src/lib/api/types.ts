@@ -5,7 +5,7 @@
 
 export type Environment = 'live' | 'test';
 
-export interface Store { id: string; name: string; slug: string; is_active: boolean; created_at: string; order_count?: number; }
+export interface Store { id: string; name: string; slug: string; is_active: boolean; created_at: string; order_count?: number; product_categories?: string[]; }
 
 export interface IntegrationConnection {
   id: string;
@@ -21,7 +21,7 @@ export interface IntegrationConnection {
   signing_secret_configured?: boolean;
 }
 
-export type IntegrationPlatform = 'shopify' | 'youcan' | 'woocommerce' | 'custom';
+export type IntegrationPlatform = 'shopify' | 'youcan' | 'woocommerce' | 'ayor' | 'custom';
 
 export interface CreatedIntegrationConnection extends IntegrationConnection {
   webhook_secret?: string | null;
@@ -56,6 +56,8 @@ export interface RiskEvent {
   type: string;
   description: string;
   metadata?: Record<string, any>;
+  /** Points this signal added to (or, when negative, removed from) the score. */
+  scoreImpact?: number;
 }
 
 export interface RiskAssessment {
@@ -119,9 +121,12 @@ export interface OrderConfirmationAttempt {
   id: string;
   order_id: string;
   channel: 'whatsapp' | 'manual_call';
-  outcome: 'contact_started' | 'confirmed' | 'cancelled' | 'no_answer' | 'callback_requested' | 'needs_review';
+  outcome: 'contact_started' | 'confirmed' | 'cancelled' | 'no_answer' | 'callback_requested' | 'needs_review'
+    | 'callback' | 'wrong_number' | 'duplicate' | 'postponed';
   notes?: string | null;
   created_at: string;
+  reason_code?: string | null;
+  callback_at?: string | null;
 }
 
 export type ConfirmationDecision = 'allow' | 'review' | 'reject';
@@ -131,6 +136,49 @@ export interface ConfirmationSettings {
   decisions: ConfirmationDecision[];
   auto_update_status: boolean;
   provider_configured: boolean;
+  /** Call-queue rules (D6–D9); absent on API versions before the confirmation workspace. */
+  max_attempts?: number;
+  retry_interval_minutes?: number;
+  call_hours_start?: string;
+  call_hours_end?: string;
+  on_max_attempts?: 'unreachable' | 'cancel';
+}
+
+/** Queue tabs: due now (`all`), assigned to me, scheduled later, unreachable. */
+export type ConfirmationQueueScope = 'all' | 'mine' | 'scheduled' | 'unreachable';
+
+export interface ConfirmationQueueItem {
+  order_id: string;
+  external_order_id: string;
+  customer_name: string;
+  phone: string | null;
+  wilaya: string | null;
+  total_amount: string | number;
+  decision: 'allow' | 'review' | 'reject' | null;
+  risk_score: number | null;
+  attempt_count: number;
+  callback_at: string | null;
+  assigned_to: string | null;
+  claimed_by: string | null;
+  claimed_by_name?: string | null;
+  claimed_by_me?: boolean;
+  last_outcome: string | null;
+  last_attempt_at?: string | null;
+  created_at: string;
+}
+
+export interface ConfirmationQueuePage {
+  data: ConfirmationQueueItem[];
+  counts: { due: number; scheduled: number; unreachable: number; mine: number };
+}
+
+export interface ConfirmationClaim {
+  order_id: string;
+  claimed_until: string;
+  claimed_by?: string;
+  /** No-answer attempts so far (D6) and the merchant's limit; absent on older API versions. */
+  attempt_count?: number;
+  max_attempts?: number;
 }
 
 export interface AutomaticConfirmationStatus {
@@ -178,7 +226,58 @@ export interface Order {
   risk?: RiskAssessment;
   outcome?: OrderOutcome;
   outcome_reported_at?: string;
+  /** How many contact attempts were recorded, and the latest one's outcome (work-queue progress). */
+  confirmation_attempts?: number;
+  last_confirmation_outcome?: OrderConfirmationAttempt['outcome'] | null;
+  /** Where the order came from: "api" or the store platform ("ayor", "shopify", ...). */
+  source?: string;
+  /** The name as stored, in its two parts (the customer profile only has the joined name). */
+  first_name?: string;
+  last_name?: string;
+  /** Home delivery or a carrier stop desk (with its id). */
+  delivery_type?: 'home' | 'stop_desk' | null;
+  stop_desk_id?: string | null;
+  /** Phone, address or products changed after the risk score (D15): no re-scoring. */
+  edited_after_scoring?: boolean;
+  /** GET /orders/{id} only: earlier orders with the same phone (exact counts, each order once in its final state). */
+  customer_history?: CustomerHistory | null;
 }
+
+export interface CustomerHistory {
+  scope: 'phone';
+  previous_orders: number;
+  delivered: number;
+  returned: number;
+  cancelled: number;
+  open: number;
+}
+
+/** PATCH /orders/{id} (D14): only the fields sent change. */
+export interface OrderEditItem {
+  id?: string;
+  product_id?: string;
+  quantity?: number;
+  unit_price?: number;
+  remove?: boolean;
+}
+export interface OrderEditPatch {
+  first_name?: string;
+  last_name?: string;
+  phone?: string;
+  wilaya?: string;
+  commune?: string;
+  address?: string;
+  delivery_type?: 'home' | 'stop_desk';
+  stop_desk_id?: string | null;
+  total_amount?: number;
+  items?: OrderEditItem[];
+}
+/** `phone_blocked`: the new number is on the block list; the order went back to review. */
+export interface OrderEditResult { order: Order; flags: string[] }
+
+/** GET /geo/wilayas?include_communes=true */
+export interface GeoCommune { name: string; name_ar: string }
+export interface GeoWilaya { code: string; name: string; name_ar: string; communes: GeoCommune[] }
 
 export interface CreateOrderRequest {
   order_number: string;
@@ -386,7 +485,11 @@ export interface MetricsSummary {
 export interface UsageQuota {
   plan_code: string;
   plan_name: string;
-  beta_access: boolean;
+  plan_interval?: 'month' | 'year' | null;
+  plan_expires_at?: string | null;
+  credits_remaining?: number;
+  credits_next_expiry?: string | null;
+  orders_available?: number;
   period_start: string;
   period_end: string;
   evaluations_used: number;
@@ -395,6 +498,8 @@ export interface UsageQuota {
   percent_used: number;
   rate_limit_per_min: number;
   billing_cycle_resets_in_days: number;
+  /** Store orders received after the quota ran out, waiting to be evaluated. */
+  orders_waiting_for_quota?: number;
   source?: 'live' | 'unavailable';
 }
 
@@ -447,6 +552,8 @@ export interface AuthSession {
     monthly_orders?: string | null;
   };
   role?: string;
+  /** Enforced team permissions (see lib/permissions.tsx); absent on owner sessions from before teams. */
+  permissions?: string[];
   initial_test_api_key?: string | null;
   verification_required?: boolean;
   verification_token?: string | null;
@@ -550,6 +657,10 @@ export interface ShipmentOrderSummary {
   items: { product_name: string; sku: string | null; quantity: number; unit_price: number | null }[];
 }
 
+/** delivered: delivered, money not yet collected · collected: courier holds the money ·
+ *  payout_ready: payment to the merchant prepared · paid: paid to the merchant. */
+export type PaymentStage = 'delivered' | 'collected' | 'payout_ready' | 'paid';
+
 export interface Shipment {
   id: string;
   order_id: string;
@@ -557,9 +668,34 @@ export interface Shipment {
   environment: string;
   carrier_account_id: string | null;
   carrier_code: string | null;
+  /** The linked account's display name (e.g. "Ecotrack (تجريبي)"); show this, not carrier_code. */
+  carrier_name?: string | null;
   warehouse_id: string | null;
   fulfillment: 'carrier' | 'merchant';
   status: ShipmentStatus;
+  // ---- What the courier itself reports (refreshed on status change and by refreshShipment) ----
+  /** The courier's own status key, e.g. "en_hub", "livre_non_encaisse". */
+  carrier_status?: string | null;
+  /** Cash-on-delivery money stage after delivery. */
+  payment_stage?: PaymentStage | null;
+  /** Decimal strings in the order currency. */
+  delivery_fee?: string | null;
+  return_fee?: string | null;
+  /** Weight, storage, SMS, collection commission and surcharges, summed. */
+  other_fees?: string | null;
+  driver_name?: string | null;
+  driver_phone?: string | null;
+  /** Where the parcel is now (courier station / hub). */
+  carrier_station?: string | null;
+  /** Courier reasons for a failed attempt, refusal or return. */
+  carrier_reasons?: string[];
+  /** Courier activity, oldest first; `status` is the courier's key or label, `at` ISO time. */
+  carrier_timeline?: { status: string; location: string | null; at: string }[];
+  /** Notes written by the courier's staff. */
+  carrier_remarks?: { text: string; by: string | null; station: string | null; at: string | null }[];
+  /** When the details above were last fetched / when the status was last polled (ISO). */
+  carrier_details_at?: string | null;
+  last_polled_at?: string | null;
   hold_reason: HoldReason | null;
   tracking_number: string | null;
   label_url: string | null;
@@ -610,6 +746,8 @@ export interface AvailableCarrier {
   code: string;
   display_name: string;
   capabilities: { webhooks: boolean; warehouses: boolean; stop_desks: boolean; cancel: boolean };
+  /** 'ecotrack': a courier on Ecotrack, linked with the merchant's own API token only. */
+  platform?: 'ecotrack' | null;
 }
 
 export interface CarrierListResponse {
@@ -681,6 +819,8 @@ export interface PendingItem {
   order_id: string;
   external_order_id: string | null;
   customer_name: string | null;
+  /** E.164 or local customer phone, for the call / WhatsApp shortcuts. */
+  customer_phone?: string | null;
   wilaya: string | null;
   cod_amount: number | null;
   currency: string | null;
@@ -690,6 +830,19 @@ export interface PendingItem {
   risk_decision: string | null;
   reasons: string[];
   available_warehouses: { id: string; carrier_account_id: string; name: string; wilaya_code: string | null }[];
+  /** Order lines with their matched inventory product; sent for unmapped_product and out_of_stock holds. */
+  items?: PendingOrderLine[];
+}
+
+export interface PendingOrderLine {
+  id: string;
+  name: string;
+  sku: string | null;
+  quantity: number;
+  product_id: string | null;
+  product_name: string | null;
+  /** Free units at the merchant's location; null when that stock is not tracked. */
+  available: number | null;
 }
 
 export interface PendingListResponse {
@@ -707,8 +860,15 @@ export interface Product {
   name: string;
   fulfillment: 'carrier' | 'merchant';
   weight_grams: number | null;
+  category?: string | null;
   created_at: string;
+  /** Delivery-company accounts this product is linked to (returned by the product list). */
+  links?: { carrier_account_id: string; external_product_id: string }[];
 }
+
+export interface OwnStockResult { product_id: string; tracked: boolean; on_hand: number; reserved: number }
+export interface BulkProductItem { sku: string; name: string; fulfillment: 'carrier' | 'merchant'; weight_grams?: number | null; category?: string | null }
+export interface BulkProductsResult { created: Product[]; skipped: string[] }
 
 export interface UnmappedProduct {
   sku: string | null;
@@ -765,4 +925,119 @@ export interface Movement {
 export interface MovementPage {
   data: Movement[];
   pagination: { total: number; page: number; limit: number; total_pages: number };
+}
+
+export interface PlanLimits {
+  max_stores: number | null;
+  max_connections: number | null;
+  shipping: boolean;
+}
+
+export type BillingPlanAction = 'subscribe' | 'renew' | 'upgrade' | 'unavailable';
+
+export interface BillingPlan {
+  code: string;
+  name: string;
+  monthly_order_limit: number;
+  prices: { month: number; year: number };
+  annual_discount_percent: number;
+  limits: PlanLimits;
+  action: BillingPlanAction;
+}
+
+export interface BillingCreditPack {
+  code: string;
+  orders: number;
+  price: number;
+}
+
+export interface BillingEntitlements extends PlanLimits {
+  plan_code: string;
+  stores_used: number;
+  connections_used: number;
+}
+
+export interface BillingCatalog {
+  enabled: boolean;
+  currency: 'DZD';
+  free_plan: { monthly_order_limit: number; limits: PlanLimits };
+  credit_validity_days: number;
+  payment_methods: ('edahabia' | 'cib')[];
+  plans: BillingPlan[];
+  credit_packs: BillingCreditPack[];
+  usage: UsageQuota;
+  entitlements: BillingEntitlements;
+}
+
+export type BillingPaymentStatus = 'pending' | 'paid' | 'failed' | 'canceled';
+
+export interface BillingPayment {
+  id: string;
+  kind: 'subscription' | 'credits';
+  product_code: string;
+  product_name: string | null;
+  interval: 'month' | 'year' | null;
+  orders_granted: number;
+  amount_dzd: number;
+  status: BillingPaymentStatus;
+  payment_method: 'edahabia' | 'cib';
+  checkout_url: string | null;
+  period_start: string | null;
+  period_end: string | null;
+  paid_at: string | null;
+  created_at: string;
+  needs_attention: boolean;
+}
+
+export interface BillingCheckoutRequest {
+  kind: 'subscription' | 'credits';
+  code: string;
+  interval?: 'month' | 'year' | null;
+  payment_method: 'edahabia' | 'cib';
+  locale: 'ar' | 'fr' | 'en';
+}
+
+export interface TeamMember {
+  id: string;
+  user_id: string;
+  email: string;
+  first_name: string;
+  last_name: string;
+  role: string;
+  permissions: string[];
+  is_owner: boolean;
+  is_you: boolean;
+  joined_at: string | null;
+  last_seen_at: string | null;
+}
+
+export interface TeamInvitation {
+  id: string;
+  email: string;
+  role: string;
+  permissions: string[];
+  status: 'pending' | 'expired' | 'revoked' | 'accepted';
+  expires_at: string;
+  created_at: string;
+  invited_by: string | null;
+  /** Only right after creating or resending: the link to share by hand. */
+  invite_url?: string;
+  emailed?: boolean;
+}
+
+export interface TeamOverview {
+  members: TeamMember[];
+  invitations: TeamInvitation[];
+  roles: Record<string, string[]>;
+  permissions: string[];
+  grantable: string[];
+}
+
+export interface InvitationPreview {
+  email: string;
+  organization_name: string;
+  role: string;
+  permissions: string[];
+  expires_at: string;
+  invited_by: string | null;
 }

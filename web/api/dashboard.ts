@@ -82,6 +82,7 @@ export default async function handler(req: any, res: any) {
     "x-ordium-environment",
     "x-ordium-store-id",
     "x-ordium-client-version",
+    "x-ordium-workspace",
     "idempotency-key",
     "x-device-fingerprint",
     "x-simulation-ip",

@@ -173,6 +173,7 @@ def test_unmapped_hold_released_by_product_create_to_awaiting_confirmation():
     with SessionLocal() as db:
         from app.models.store import Store
         merchant, store = db.get(Merchant, merchant_id), db.get(Store, store_id)
+        ss._product(db, merchant, store, "CATALOGUE-1", "merchant")  # the store uses the inventory
         order = ss._order(db, merchant, store, [("NEW-SKU-1", 1)])
         s = ShippingService(db).on_decision(order, merchant, RiskDecision.ALLOW)
         assert s.hold_reason == "unmapped_product" and s.meta["needs_confirmation"] is True
@@ -211,6 +212,7 @@ def test_mixed_source_released_by_fulfillment_update():
 
 def test_reevaluate_respects_hold_policy_and_lingering_no_answer(db):
     merchant, store, acc = ss._world(db, confirmation=True)
+    ss._product(db, merchant, store, "CATALOGUE-1", "merchant")  # the store uses the inventory
     svc = ShippingService(db)
     plain = svc.on_decision(ss._order(db, merchant, store, [("RV-1", 1)]), merchant, RiskDecision.ALLOW)
     assert plain.hold_reason == "unmapped_product"

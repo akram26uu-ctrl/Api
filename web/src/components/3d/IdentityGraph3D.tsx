@@ -60,10 +60,10 @@ export const IdentityGraph3D: React.FC<IdentityGraph3DProps> = ({
     ];
 
     const typeColorMap: Record<string, number> = {
-      order: 0x6C5CE7,
+      order: 0x3B82F6,
       customer: 0x22D3EE,
       phone: 0x38BDF8,
-      device: 0xA855F7,
+      device: 0xE2E8F0,
       ip: 0x94A3B8,
       address: 0x10B981
     };
@@ -98,7 +98,7 @@ export const IdentityGraph3D: React.FC<IdentityGraph3DProps> = ({
 
     // Connecting Edges
     const lineMat = new THREE.LineBasicMaterial({
-      color: 0x6C5CE7,
+      color: 0x3B82F6,
       transparent: true,
       opacity: 0.3,
       linewidth: 1
@@ -286,8 +286,8 @@ export const IdentityGraph3D: React.FC<IdentityGraph3DProps> = ({
       <div className="absolute top-4 right-4 z-10 flex flex-col gap-1 text-xs font-mono bg-[#080B12]/80 backdrop-blur-md border border-white/10 p-2.5 rounded-lg text-[#94A3B8]">
         <div className="text-xs text-white/50 uppercase tracking-wider mb-1">Entity Map</div>
         <div className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-[#22D3EE]" /> Customer</div>
-        <div className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-[#6C5CE7]" /> Order</div>
-        <div className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-[#A855F7]" /> Device</div>
+        <div className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-[#3b82f6]" /> Order</div>
+        <div className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-[#e2e8f0]" /> Device</div>
         <div className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-[#38BDF8]" /> Phone</div>
         <div className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-[#94A3B8]" /> IP Address</div>
         <div className="flex items-center gap-2"><span className="w-2 h-2 rounded-full bg-[#10B981]" /> Address</div>

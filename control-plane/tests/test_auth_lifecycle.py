@@ -22,7 +22,13 @@ def test_email_verification_activates_account_and_creates_dashboard_session(monk
     test_key_id = UUID(int=0x12 + id_offset)
     email = f"verify-{environment}@example.com"
 
-    monkeypatch.setattr(OrdiumProvisioningClient, "provision_merchant", lambda self, **kwargs: merchant_id)
+    provisioned = []
+
+    def provision(self, **kwargs):
+        provisioned.append(kwargs)
+        return merchant_id
+
+    monkeypatch.setattr(OrdiumProvisioningClient, "provision_merchant", provision)
     monkeypatch.setattr(OrdiumProvisioningClient, "activate_merchant", lambda self, merchant_id: None)
     monkeypatch.setattr(OrdiumProvisioningClient, "ensure_store", lambda self, merchant_id: (store_id, "Verify Store"))
     monkeypatch.setattr(OrdiumProvisioningClient, "create_initial_test_key", lambda self, merchant_id: (test_key_id, "ordium_test_initial"))
@@ -53,9 +59,13 @@ def test_email_verification_activates_account_and_creates_dashboard_session(monk
     assert (body["verification_token"] == email_token) is token_exposed
     if not token_exposed:
         assert body["verification_token"] is None
+    # No merchant exists until the address is verified: abandoned sign-ups leave nothing behind.
+    assert provisioned == [] and body["organization"]["merchant_id"] is None
 
     verified = client.post(f"/api/v1/auth/verify-email?token={email_token}")
     assert verified.status_code == 200
+    assert len(provisioned) == 1 and provisioned[0]["email"] == email
+    assert verified.json()["organization"]["merchant_id"] == str(merchant_id)
     assert verified.json()["user"]["status"] == "active"
     assert verified.json().get("dashboard_api_key") is None
     assert verified.json().get("dashboard_api_keys") is None

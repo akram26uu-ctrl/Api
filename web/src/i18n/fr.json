@@ -58,7 +58,8 @@
     "required": "Requis",
     "optional": "Facultatif",
     "select": "Sélectionner une option",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "more_actions": "Plus"
   },
   "auth": {
     "login_title": "Connexion à ORDIUM",
@@ -188,7 +189,47 @@
     "workspace_status_ready": "Espace prêt",
     "session_signed_out": "Vous vous êtes déconnecté dans un autre onglet. Reconnectez-vous pour continuer.",
     "session_expired": "Votre session a pris fin pour votre sécurité. Reconnectez-vous pour reprendre là où vous en étiez.",
-    "account_locked": "Trop de tentatives échouées pour ce compte. Patientez 15 minutes puis réessayez."
+    "account_locked": "Trop de tentatives échouées pour ce compte. Patientez 15 minutes puis réessayez.",
+    "google": {
+      "continue": "Continuer avec Google",
+      "or": "ou par e-mail",
+      "start_failed": "Impossible de lancer la connexion Google. Réessayez.",
+      "cancelled": "La connexion Google a été annulée.",
+      "invalid_state": "Cette tentative a expiré ou a été lancée dans un autre navigateur. Recommencez.",
+      "email_unverified": "Google n'a pas vérifié l'adresse e-mail de ce compte.",
+      "account_unverified": "Un compte ORDIUM utilise déjà cet e-mail mais n'est pas encore vérifié. Confirmez-le depuis l'e-mail reçu, puis utilisez Google.",
+      "linked_elsewhere": "Ce compte ORDIUM est déjà lié à un autre compte Google.",
+      "unavailable": "Google est injoignable pour le moment. Réessayez dans un instant.",
+      "signup_expired": "Votre session d'inscription Google a expiré. Recommencez avec Google.",
+      "rejected": "La connexion Google n'a pas pu être vérifiée. Réessayez.",
+      "failed_title": "Échec de la connexion Google",
+      "checking": "Connexion avec Google…",
+      "checking_desc": "Vérification sécurisée de votre compte Google.",
+      "complete_title": "Complétez les informations de votre boutique",
+      "complete_subtitle": "Votre compte Google est confirmé. Parlez-nous de votre boutique pour créer votre espace ORDIUM.",
+      "complete_btn": "Créer mon espace",
+      "use_email": "S'inscrire par e-mail",
+      "password_only": "L'e-mail de ce compte ORDIUM n'a jamais été vérifié : il ne peut pas être lié à Google. Connectez-vous avec votre e-mail et votre mot de passe."
+    },
+    "reset": {
+      "intro": "Saisissez l’e-mail de votre compte : nous vous enverrons un lien pour choisir un nouveau mot de passe.",
+      "send_button": "Envoyer le lien",
+      "sent_title": "Consultez vos e-mails",
+      "sent_body": "Si un compte existe pour cette adresse, nous y avons envoyé un lien valable 60 minutes pour choisir un nouveau mot de passe. Vérifiez aussi vos spams.",
+      "too_many": "Trop de tentatives. Patientez quelques minutes puis réessayez.",
+      "new_title": "Choisissez un nouveau mot de passe",
+      "new_label": "Nouveau mot de passe",
+      "confirm_label": "Confirmez le nouveau mot de passe",
+      "rules": "Au moins 12 caractères, avec une majuscule, une minuscule et un chiffre.",
+      "mismatch": "Les deux mots de passe ne correspondent pas.",
+      "save_button": "Enregistrer le mot de passe",
+      "failed": "Impossible de changer le mot de passe pour le moment. Réessayez.",
+      "done_title": "Mot de passe modifié",
+      "done_body": "Votre nouveau mot de passe est enregistré et tous les appareils ont été déconnectés. Connectez-vous avec le nouveau mot de passe.",
+      "invalid_title": "Lien expiré",
+      "invalid_body": "Ce lien est invalide, expiré ou déjà utilisé. Demandez-en un nouveau.",
+      "request_new": "Demander un nouveau lien"
+    }
   },
   "hero": {
     "badge": "MOTEUR DE RISQUE DES COMMANDES ORDIUM",
@@ -361,52 +402,8 @@
     "status_planned": "Planifié T3"
   },
   "pricing": {
-    "badge": "VALEUR CLAIRE BASÉE SUR L'USAGE",
     "title": "Une tarification transparente pour le commerce moderne.",
-    "subtitle": "Cessez de perdre 2 à 3 % de chiffre d'affaires en contestations, fraude amicale et revues manuelles superflues.",
-    "monthly": "Mensuel",
-    "annual": "Annuel",
-    "save_15": "Économisez 15%",
-    "popular_badge": "Le plus populaire auprès des marchands",
-    "per_month": "/ mois",
-    "forever": "pour toujours",
-    "custom_price": "Sur mesure",
-    "included_capabilities": "Capacités incluses :",
-    "sandbox_title": "Bac à sable Développeur",
-    "sandbox_desc": "Accès complet pour évaluer les points de terminaison API, simuler des scénarios d'attaque et tester vos intégrations.",
-    "sandbox_cta": "Lancer le bac à sable gratuit",
-    "sandbox_feat_1": "Simulation d’intégration pour le développement",
-    "sandbox_feat_2": "Moteur de règles déterministes v2.4",
-    "sandbox_feat_3": "Lieur de graphe d'identité standard",
-    "sandbox_feat_4": "Tableau de bord développeur et clés API",
-    "sandbox_feat_5": "Support communautaire via Discord & Documentation",
-    "growth_title": "Échelle Croissance",
-    "growth_desc": "Conçu pour les marques direct-to-consumer et marketplaces en expansion nécessitant une protection en temps réel.",
-    "growth_cta": "Déployer le forfait Croissance",
-    "growth_feat_1": "50 000 évaluations réelles / mois (0,007 $ / commande supp.)",
-    "growth_feat_2": "Temps d’évaluation mesuré",
-    "growth_feat_3": "Graphe complet du réseau d'identité 3D",
-    "growth_feat_4": "Envois de webhooks en temps réel avec signature HMAC",
-    "growth_feat_5": "Rétro-tests des résultats et télémétrie des impayés",
-    "growth_feat_6": "Nombre de sièges d'équipe et journaux d'audit illimités",
-    "growth_feat_7": "Canal Slack dédié et assistance e-mail prioritaire",
-    "enterprise_title": "Entreprise Sur Mesure",
-    "enterprise_desc": "Les futures offres commerciales et SLA seront documentés lorsqu’ils seront disponibles.",
-    "enterprise_cta": "Contacter l'équipe d'ingénieurs",
-    "ent_feat_1": "Débit de commandes illimité et remises sur volume",
-    "ent_feat_2": "Latence et disponibilité mesurées lorsque la télémétrie est disponible",
-    "ent_feat_3": "Clusters d'ingestion isolés et VPC Peering",
-    "ent_feat_4": "Configuration sur mesure des pondérations de règles",
-    "ent_feat_5": "La documentation de conformité ne fait pas partie du MVP",
-    "ent_feat_6": "Support standard pendant le MVP",
-    "comparison_title": "Comparatif des performances du moteur",
-    "eval_latency": "Latence d'évaluation",
-    "global_edge": "Exécution globale distribuée",
-    "fp_rate": "Taux de faux positifs",
-    "verified_rules": "Règles vérifiées et explicables",
-    "chargeback_red": "Réduction des impayés",
-    "immediate_syndicate": "Blocage immédiat des réseaux frauduleux",
-    "sandbox_feat_6": "Suivi manuel par WhatsApp ou téléphone, historique des tentatives et indicateurs de confirmation dans la liste des commandes."
+    "subtitle": "Cessez de perdre 2 à 3 % de chiffre d'affaires en contestations, fraude amicale et revues manuelles superflues."
   },
   "footer": {
     "network_status": "Réseau ORDIUM : Opérationnel à Télémétrie rapportée par le service",
@@ -490,7 +487,21 @@
       "pending": "En attente de décision",
       "shipments": "Expéditions",
       "inventory": "Stock",
-      "group_shipping": "Expédition"
+      "group_shipping": "Expédition",
+      "analytics": "Analyses",
+      "collapse": "Réduire le menu",
+      "expand": "Développer le menu",
+      "more": "Plus",
+      "quick_nav": "Navigation rapide",
+      "group_daily": "Au quotidien",
+      "group_reports": "Rapports",
+      "shipping": "Expédition",
+      "rules_short": "Règles",
+      "badge_due": "{n} commandes à appeler maintenant",
+      "badge_pending": "{n} commandes en attente de décision",
+      "network_short": "Analyse des risques",
+      "badge_due_one": "{n} commande à appeler maintenant",
+      "badge_pending_one": "{n} commande en attente de décision"
     },
     "header": {
       "sandbox_btn": "BAC À SABLE",
@@ -505,7 +516,14 @@
       "test_badge": "Mode test",
       "toggle_menu": "Ouvrir la navigation",
       "manage_stores": "Gérer les boutiques",
-      "no_store": "Aucune boutique"
+      "no_store": "Aucune boutique",
+      "env_switch_cancel": "Annuler",
+      "env_switch_confirm_live": "Oui, passer en LIVE",
+      "env_switch_confirm_test": "Oui, passer en TEST",
+      "env_switch_to_live": "Passer en environnement réel ?",
+      "env_switch_to_live_desc": "Les écrans afficheront les données réelles de votre boutique et vos actions toucheront de vraies commandes.",
+      "env_switch_to_test": "Passer en environnement de test ?",
+      "env_switch_to_test_desc": "Les écrans afficheront uniquement des données de test ; les vraies commandes ne sont pas touchées."
     },
     "overview": {
       "total_orders": "Total des commandes analysées",
@@ -564,7 +582,15 @@
       "allow_plain": "Acceptées",
       "review_plain": "À vérifier",
       "reject_plain": "Refusées",
-      "no_data_note": "Aucune commande réelle pour l’instant : les chiffres ci-dessous sont à zéro. Connectez votre boutique dans les paramètres ou essayez une commande test."
+      "no_data_note": "Aucune commande réelle pour l’instant : les chiffres ci-dessous sont à zéro. Connectez votre boutique dans les paramètres ou essayez une commande test.",
+      "review_card": "À vérifier",
+      "review_card_hint": "Commandes avec la décision « à vérifier » : contrôlez-les avant l’expédition",
+      "failed_shipments": "Expéditions en échec",
+      "needs_decision": "Décisions en attente",
+      "needs_review": "Commandes à vérifier",
+      "needs_you_now": "À traiter maintenant",
+      "waiting_for_quota": "Commandes en attente de votre quota mensuel",
+      "unreadable_store_orders": "Commandes de la boutique non reçues"
     },
     "titles": {
       "overview": "Résumé de la boutique",
@@ -629,18 +655,18 @@
       "cancelled_fraud": "ANNULÉE (FRAUDE)",
       "return_abusive": "RETOURNÉE (ABUSIF)",
       "outcome_update_error": "Impossible de mettre à jour le résultat de la commande. Veuillez réessayer.",
-      "confidence": "Conf.",
+      "confidence": "Confiance de l'identité",
       "customer": "Nom complet",
       "decision": "DÉCISION",
       "digital_delivery": "Livraison numérique / Aucune adresse physique",
-      "evaluated_in": "Évalué en",
+      "evaluated_in": "Durée d'évaluation",
       "inspector_title": "Inspecteur de commande",
       "ip_address": "Adresse IP",
       "log_chargeback": "Consigner une rétrofacturation",
       "mark_false_positive": "Marquer comme faux positif",
       "mark_legitimate": "Marquer comme légitime",
       "network_destination": "Réseau et destination de livraison",
-      "no_signals": "Aucun signal malveillant détecté. La transaction a réussi tous les contrôles de base.",
+      "no_signals": "Aucun signal de risque pour cette commande.",
       "outcome_desc": "Enregistrez les résultats réels de règlement pour auditer la précision du moteur de risque et former les futurs modèles.",
       "phone": "Téléphone",
       "record_merchant_outcome": "Enregistrer le résultat marchand",
@@ -673,6 +699,67 @@
         "delivered": "Livrée",
         "cancelled": "Annulée",
         "returned": "Retournée"
+      },
+      "export": "Exporter en CSV",
+      "export_hint": "Exporter les commandes correspondant aux filtres actuels",
+      "export_done": "{count} commandes exportées.",
+      "export_truncated": "Seules les {count} dernières commandes ont été exportées. Affinez les filtres pour exporter le reste.",
+      "export_error": "Impossible d’exporter les commandes.",
+      "new_one": "1 nouvelle commande est arrivée",
+      "new_many": "{count} nouvelles commandes sont arrivées",
+      "new_show": "Les afficher",
+      "quick_call": "Appeler",
+      "quick_whatsapp": "WhatsApp",
+      "col_confirmation": "Confirmation",
+      "drawer_sections": "Sections de la commande",
+      "delivery_place": "Lieu de livraison",
+      "address_missing": "La boutique n'a pas envoyé d'adresse de livraison",
+      "technical_details": "Détails techniques",
+      "points": "pts",
+      "severity": {
+        "critical": "Critique",
+        "high": "Élevé",
+        "medium": "Moyen",
+        "low": "Faible"
+      },
+      "sources": {
+        "api": "API",
+        "ayor": "Ayor",
+        "shopify": "Shopify",
+        "woocommerce": "WooCommerce",
+        "youcan": "YouCan",
+        "omniterra": "Omniterra",
+        "custom": "Votre boutique"
+      },
+      "source_label": "Source",
+      "ai": {
+        "title": "Avis de l’IA",
+        "status_active": "Décision finale",
+        "status_shadow": "Avis consultatif, n’a pas modifié la décision",
+        "scores": "Règles : {rules} → IA : {ai}",
+        "decision": "Décision du modèle",
+        "action": "Action suggérée",
+        "confidence": "Confiance",
+        "reasons": "Raisons",
+        "decision_allow": "Accepter",
+        "decision_review": "À vérifier",
+        "decision_reject": "Rejeter",
+        "action_accept": "Accepter",
+        "action_confirm_by_call": "Confirmer par appel",
+        "action_stop_desk_only": "Livraison en point relais uniquement",
+        "action_hold": "Mettre en attente",
+        "action_reject": "Rejeter"
+      },
+      "contact_actions": "Résultat du contact",
+      "shipment": {
+        "carrier_reported": "Le transporteur a signalé le résultat. Modifiez-le manuellement uniquement s'il est erroné.",
+        "courier_latest": "Dernière info du transporteur",
+        "manual_override": "Modification manuelle",
+        "payment_stage": "Étape du paiement",
+        "payment_stage_collected": "Montant encaissé",
+        "payment_stage_delivered": "Livrée, pas encore encaissée",
+        "payment_stage_paid": "Versé à la boutique",
+        "payment_stage_payout_ready": "Prêt au versement"
       }
     },
     "simulator": {
@@ -725,9 +812,14 @@
       "store_context": "Boutique sélectionnée",
       "store_missing": "Sélectionnez une boutique",
       "store_required": "Aucune boutique active. Créez au moins une boutique puis relancez la simulation.",
-      "unknown_error": "La simulation n'a pas pu être exécutée."
+      "unknown_error": "La simulation n'a pas pu être exécutée.",
+      "wilaya": "Wilaya",
+      "commune": "Commune",
+      "saved_suffix_test": "Vous la trouverez dans la page Commandes en TEST ; elle n'est pas décomptée de votre offre.",
+      "view_test_orders": "Voir dans les commandes TEST"
     },
     "rules": {
+      "tab_test": "Essayer",
       "title": "Règles Heuristiques & Seuils de Notation",
       "subtitle": "Configurez la pondération des scores, les pénalités d'anomalie et les seuils de décision.",
       "threshold_config": "Limites de seuil de décision",
@@ -818,7 +910,34 @@
         "address_location_mismatch_score": {
           "label": "Commune hors wilaya",
           "description": "La commune saisie appartient à une autre wilaya"
+        },
+        "remote_wilaya_score": {
+          "label": "Wilaya très éloignée",
+          "description": "Livraison dans le grand Sud, comme Tamanrasset ou Djanet"
+        },
+        "unverified_address_score": {
+          "label": "Adresse non vérifiée",
+          "description": "La wilaya ou la commune ne figure pas dans la liste officielle"
+        },
+        "unanswered_confirmation_score": {
+          "label": "Ne répond pas aux confirmations",
+          "description": "Un numéro qui a ignoré plusieurs demandes de confirmation"
         }
+      },
+      "review_from": "Vérification à partir de",
+      "reject_from": "Rejet à partir de",
+      "threshold_explain": "Score inférieur à {review} : accepté. De {review} à {reject_minus} : à vérifier. {reject} et plus : rejeté.",
+      "threshold_invalid_plain": "Le seuil de vérification doit être inférieur au seuil de rejet.",
+      "value": "valeur",
+      "ai_review": {
+        "label": "Avis de l’IA",
+        "help": "Un modèle d’IA examine les commandes à surveiller et suggère une action avec ses raisons.",
+        "off": "Désactivé",
+        "shadow": "Consultatif (ne modifie pas la décision)",
+        "active": "Décision finale",
+        "explain_off": "L’IA n’est pas utilisée pour évaluer les commandes.",
+        "explain_shadow": "Son avis apparaît seulement dans le détail de la commande ; il ne change ni le score ni la décision.",
+        "explain_active": "Son avis est la décision finale pour les commandes qu’elle examine."
       }
     },
     "network": {
@@ -872,7 +991,29 @@
       "signing_hint": "Le secret de signature n'est affiché qu'une fois après la création. Conservez-le sur votre serveur pour vérifier la signature HMAC-SHA256.",
       "summary_active": "actifs",
       "summary_signature": "Signature HMAC-SHA256",
-      "summary_total": "points de terminaison"
+      "summary_total": "points de terminaison",
+      "event": {
+        "risk_assessed": {
+          "title": "Évaluation du risque",
+          "desc": "Envoyé quand l'évaluation de la commande est terminée"
+        },
+        "outcome_updated": {
+          "title": "Résultat de la commande mis à jour",
+          "desc": "Envoyé quand un résultat de confirmation ou de livraison est enregistré"
+        },
+        "order_updated": {
+          "title": "Commande modifiée",
+          "desc": "Envoyé quand la commande est modifiée depuis le tableau de bord : client, adresse, produits ou montant"
+        },
+        "shipment_updated": {
+          "title": "Statut d'expédition mis à jour",
+          "desc": "Envoyé à chaque changement de statut du colis chez le transporteur"
+        },
+        "all": {
+          "title": "Tous les événements",
+          "desc": "Recevez tous les types d’événements pris en charge"
+        }
+      }
     },
     "apikeys": {
       "title": "Clés API & Jetons d'Accès",
@@ -912,7 +1053,8 @@
       "summary_scoped": "Portées configurables",
       "summary_total": "clés au total",
       "test_badge": "TEST · Essai",
-      "warning": "Ne publiez jamais cette clé dans du JavaScript côté client ni dans un dépôt de code."
+      "warning": "Ne publiez jamais cette clé dans du JavaScript côté client ni dans un dépôt de code.",
+      "copied": "Copié"
     },
     "usage": {
       "title": "Utilisation de la Télémétrie & Quotas",
@@ -922,8 +1064,6 @@
       "quota_utilization": "Utilisation du quota",
       "rate_limit": "Limite de débit",
       "tier": "Forfait actuel",
-      "beta": "Bêta",
-      "beta_note": "Vous faites partie du programme Bêta : tous les comptes sont actuellement sur l'offre gratuite avec 1 000 commandes live par mois. Les limites des futures offres s'afficheront ici automatiquement à l'ouverture des abonnements payants.",
       "evaluated": "Évaluations analysées",
       "evaluated_desc": "Évaluations de risque enregistrées",
       "execution": "Temps moyen d'évaluation",
@@ -942,7 +1082,9 @@
       "req_per_min": "req/min",
       "reset": "Renouvellement",
       "unavailable": "Données de consommation indisponibles.",
-      "used": "utilisé"
+      "used": "utilisé",
+      "credits": "Crédits prépayés",
+      "plan_ends": "Fin de l’offre"
     },
     "drawer": {
       "order_inspector": "Inspecteur de Commande",
@@ -1094,7 +1236,7 @@
         },
         "usage_quota_reached": {
           "title": "Quota mensuel atteint",
-          "message": "Les {limit} commandes sont utilisées. Les nouvelles commandes sont refusées jusqu’au {period_end} ou à un changement d’offre."
+          "message": "Les {limit} commandes sont utilisées. Les commandes de votre boutique connectée attendent et seront évaluées automatiquement après un changement d'offre ou le {period_end} ; les commandes envoyées directement par l'API sont refusées d'ici là."
         },
         "inventory_low_stock": {
           "title": "Stock bas",
@@ -1108,6 +1250,10 @@
           "title": "Confirmation WhatsApp non envoyée",
           "message": "La confirmation de la commande {order} n’a pas pu être envoyée ({error}). Confirmez par téléphone."
         },
+        "order_whatsapp_followup_failed": {
+          "title": "Message de suivi WhatsApp non envoyé",
+          "message": "Le message de suivi de la commande {order} n'a pas pu être envoyé ({error})."
+        },
         "shipment_held": {
           "title": "Expédition en attente",
           "message": "Une expédition attend votre décision : {reason}"
@@ -1119,6 +1265,46 @@
         "shipment_problem": {
           "title": "Problème de livraison",
           "message": "Le transporteur signale : {status}."
+        },
+        "order_received": {
+          "title": "Nouvelle commande",
+          "message": "La commande {order} est arrivée depuis {source}."
+        },
+        "usage_quota_reached_credits": {
+          "title": "Quota mensuel épuisé ; vos crédits prépayés prennent le relais",
+          "message": "Les {limit} commandes de votre offre sont utilisées pour cette période. Les suivantes utilisent vos crédits prépayés ({credits})."
+        },
+        "usage_credits_low": {
+          "title": "Crédits prépayés bientôt épuisés",
+          "message": "Il reste {left} crédits prépayés."
+        },
+        "usage_credits_exhausted": {
+          "title": "Crédits prépayés épuisés",
+          "message": "Votre dernier crédit prépayé est utilisé. Les commandes de votre boutique connectée attendent une recharge ou la prochaine période ({period_end}) ; les commandes envoyées par l'API sont refusées."
+        },
+        "billing_plan_activated": {
+          "title": "Offre activée",
+          "message": "L’offre {plan} est active jusqu’au {date}."
+        },
+        "billing_credits_added": {
+          "title": "Crédits ajoutés",
+          "message": "{orders} crédits de commandes ont été ajoutés."
+        },
+        "billing_plan_ending": {
+          "title": "Votre offre se termine bientôt",
+          "message": "L’offre {plan} se termine le {date}. Renouvelez-la pour garder votre quota."
+        },
+        "billing_plan_ended": {
+          "title": "Offre payante terminée",
+          "message": "L’offre {plan} est terminée ; l’offre gratuite s’applique désormais."
+        },
+        "integration_order_cancelled": {
+          "title": "Commande annulée dans votre boutique",
+          "message": "La commande {order} a été annulée dans votre boutique ; ORDIUM l'a clôturée et elle ne sera pas expédiée."
+        },
+        "integration_order_cancelled_shipped": {
+          "title": "Commande annulée déjà expédiée",
+          "message": "La commande {order} a été annulée dans votre boutique, mais son colis ({tracking_number}) est déjà chez le transporteur. Demandez-lui de le retourner."
         }
       },
       "outcomes": {
@@ -1177,7 +1363,13 @@
       "required_title": "Créez d'abord votre boutique",
       "update_error": "Impossible de mettre à jour la boutique.",
       "count_label": "Vos boutiques",
-      "orders_suffix": "commandes"
+      "orders_suffix": "commandes",
+      "categories_label": "Que vend la boutique ?",
+      "categories_hint": "Choisissez un ou plusieurs types. Le premier choisi est le type principal de la boutique.",
+      "category_main": "Principal",
+      "categories_required": "Choisissez le type de produits vendus par la boutique.",
+      "categories_missing": "Type de produits non défini",
+      "edit_categories": "Types de produits"
     },
     "confirmation": {
       "auto": {
@@ -1264,13 +1456,227 @@
         "cancelled": "Commande annulée",
         "no_answer": "Sans réponse",
         "callback_requested": "Rappel demandé",
-        "needs_review": "À vérifier"
+        "needs_review": "À vérifier",
+        "callback": "Rappel prévu",
+        "wrong_number": "Mauvais numéro",
+        "duplicate": "Commande en double",
+        "postponed": "Reportée"
       },
       "edit_message": "Choisir et prévisualiser le message",
       "cancel_question": "Annuler signifie que la commande ne sera pas expédiée et ne pourra plus être confirmée. L’annuler ?",
       "cancel_yes": "Oui, annuler la commande",
       "cancel_keep": "Garder la commande",
-      "saved_line": "Résultat du contact enregistré."
+      "saved_line": "Résultat du contact enregistré.",
+      "not_contacted": "Pas encore contacté",
+      "attempts_title": "Nombre de tentatives de contact",
+      "attempts_short": "{count} tentatives",
+      "undo_pending": "« {outcome} » sera enregistré pour la commande {order}",
+      "undo": "Annuler",
+      "queue": {
+        "start": "Commencer les appels",
+        "tabs_label": "Sections de la file",
+        "tab": {
+          "due": "À appeler",
+          "mine": "Assignées à moi",
+          "scheduled": "Planifiées",
+          "unreachable": "Injoignables"
+        },
+        "tab_short": {
+          "due": "À appeler",
+          "mine": "Moi",
+          "scheduled": "Planifiées",
+          "unreachable": "Injoignables"
+        },
+        "summary_due": "{count} commandes attendent votre appel",
+        "summary_one": "1 commande attend votre appel",
+        "summary_none": "Aucune commande à appeler pour l’instant",
+        "summary_next": "prochain rappel prévu {when}",
+        "tomorrow": "demain",
+        "list_label": "Commandes",
+        "col": {
+          "customer": "Client",
+          "wilaya": "Wilaya",
+          "amount": "Montant",
+          "risk": "Risque",
+          "attempts": "Tentatives",
+          "status": "État"
+        },
+        "risk": {
+          "allow": "Faible",
+          "review": "À examiner",
+          "reject": "Rejetée"
+        },
+        "status": {
+          "new": "Nouvelle",
+          "callback": "Rappel demandé {time}",
+          "postponed": "Reportée au {time}",
+          "no_answer": "Sans réponse",
+          "retry_at": "Sans réponse · relance {time}",
+          "unreachable": "Injoignable",
+          "claimed_other": "En cours : {name}",
+          "claimed_other_unknown": "En cours par un autre membre",
+          "claimed_me": "Réservée pour vous"
+        },
+        "attempts_aria": "{count} tentatives sur {max}",
+        "empty": {
+          "all": "Aucune commande à appeler pour l’instant",
+          "mine": "Aucune commande ne vous est assignée",
+          "scheduled": "Aucun rappel planifié",
+          "unreachable": "Aucune commande injoignable"
+        },
+        "empty_next": "Prochain rappel : {when}",
+        "empty_hint": "Les nouvelles commandes apparaissent ici automatiquement.",
+        "hint": "Cliquez sur une ligne pour ouvrir la commande, ou sur « Commencer les appels » pour qu’Ordium choisisse la suivante et vous la réserve 10 minutes.",
+        "hint_viewer": "Touchez une ligne pour consulter la commande en lecture seule ; appeler les clients nécessite la permission de confirmer les commandes.",
+        "load_error": "Impossible de charger la file de confirmation",
+        "refresh_error": "Impossible d’actualiser la file ; la dernière version chargée est affichée.",
+        "retry": "Réessayer",
+        "next_empty": "Aucune commande à appeler pour l’instant",
+        "claim_error": "Impossible de réserver la commande",
+        "already_resolved": "Cette commande n’attend plus de confirmation",
+        "claimed_other_toast": "{name} traite cette commande en ce moment",
+        "claimed_other_toast_unknown": "Un autre membre traite cette commande en ce moment",
+        "read_only_note": "Lecture seule : vous ne pouvez ni appeler ni enregistrer de résultat pour cette commande pour l’instant.",
+        "open_error": "Impossible d’ouvrir la commande"
+      },
+      "screen": {
+        "already_resolved": "La commande {order} n’attend plus de confirmation (le client a peut-être répondu sur WhatsApp).",
+        "attempt_of": "Tentative {n} sur {max}",
+        "back": "File d’appels",
+        "back_aria": "Retour à la file (libère la réservation)",
+        "call": "Appeler",
+        "call_hours_note": "Heures d’appel {start}–{end}, heure d’Alger.",
+        "callback_title": "Quand rappeler ?",
+        "cancel_desc": "Choisissez le motif : l’annulation est enregistrée aussitôt.",
+        "cancel_title": "Pourquoi la commande est-elle annulée ?",
+        "cancelled": "Annulée",
+        "claim_expired": "Réservation expirée",
+        "claimed_for_you": "Réservée pour vous",
+        "confirmed": "Confirmée",
+        "contact_section": "Appel et client",
+        "delivery_place": "Lieu de livraison",
+        "history": "Commandes passées avec ce numéro",
+        "history_delivered": "livrées",
+        "history_returned": "retournées",
+        "history_cancelled": "annulées",
+        "history_open": "en cours",
+        "history_line": "{orders} commandes passées avec ce numéro · {delivered} livrées · {returned} retournées · {cancelled} annulées · {open} en cours",
+        "in_1h": "Dans 1 heure",
+        "in_3h": "Dans 3 heures",
+        "keys_hint": "Raccourcis : 1 confirmée · 2 ne répond pas · 3 annulée · C appeler · N suivante · Échap retour",
+        "more": "Plus",
+        "more_callback": "Rappeler plus tard",
+        "more_duplicate": "Commande en double",
+        "more_label": "Autres résultats",
+        "more_needs_review": "À vérifier",
+        "more_phone": "Autres résultats : rappeler plus tard, mauvais numéro…",
+        "more_postponed": "Reportée (livraison plus tard)",
+        "more_wrong_number": "Mauvais numéro",
+        "no_answer": "Ne répond pas",
+        "no_products": "La commande ne contient aucune ligne de produit.",
+        "note_label": "Note",
+        "note_placeholder": "Note (facultative)",
+        "opening_next": "Ouverture de la commande suivante…",
+        "order": "Commande",
+        "order_title": "La commande",
+        "pick_date": "Date",
+        "pick_invalid": "Choisissez une date et une heure valides",
+        "pick_past": "Choisissez une heure à venir",
+        "pick_save": "Enregistrer le rendez-vous",
+        "pick_specific": "Date et heure précises",
+        "pick_time": "Heure",
+        "pick_too_far": "{days} jours maximum à partir de maintenant",
+        "postpone_title": "Reporter la commande jusqu’à quand ?",
+        "products": "Produits",
+        "quantity": "Quantité {count}",
+        "queue_done": "Plus aucune commande à appeler pour le moment.",
+        "recent": "Dernières tentatives",
+        "recent_none": "Premier appel pour cette commande.",
+        "scheduled_at": "Programmé {time}",
+        "taken_by": "{name} a pris cette commande.",
+        "taken_by_unknown": "Un autre membre a pris cette commande.",
+        "tomorrow_morning": "Demain matin",
+        "total": "Total",
+        "undo_pending": "« {outcome} » sera enregistré, puis commande suivante",
+        "unit_price": "{price} l’unité",
+        "whatsapp": "WhatsApp",
+        "why_review": "Pourquoi la vérifier",
+        "why_score": "Raison du score de risque",
+        "this_morning": "Ce matin"
+      },
+      "reason": {
+        "changed_mind": "A changé d’avis",
+        "price_too_high": "Prix trop élevé",
+        "delivery_fee": "Frais de livraison",
+        "delivery_too_slow": "Livraison trop lente",
+        "ordered_elsewhere": "A commandé ailleurs",
+        "never_ordered": "N’a jamais commandé",
+        "out_of_coverage": "Hors zone de livraison",
+        "other": "Autre motif",
+        "unreachable": "Injoignable"
+      },
+      "edit": {
+        "add": "Ajouter",
+        "add_product": "Ajouter un produit du stock",
+        "address": "Adresse",
+        "address_placeholder": "Quartier, rue, numéro",
+        "cancel": "Annuler",
+        "choose": "Choisir",
+        "choose_product": "Choisissez un produit",
+        "claimed_by": "{name} travaille sur cette commande ; elle ne peut pas être modifiée pour le moment.",
+        "claimed_by_unknown": "Un autre membre travaille sur cette commande ; elle ne peut pas être modifiée pour le moment.",
+        "close": "Fermer",
+        "collapse": "Masquer",
+        "commune": "Commune",
+        "decrease": "Diminuer la quantité : {name}",
+        "delivery_type": "Type de livraison",
+        "delta_down": "{amount} de moins que le montant initial",
+        "delta_up": "{amount} de plus que le montant initial",
+        "discard": "Annuler la modification",
+        "edit": "Modifier",
+        "edited_badge": "Modifiée après l’évaluation",
+        "edited_badge_hint": "Le téléphone, l’adresse ou les produits ont changé après l’évaluation du risque, sans nouvelle évaluation.",
+        "error_address": "L’adresse est obligatoire.",
+        "error_commune": "Choisissez une commune de cette wilaya.",
+        "error_items": "Vérifiez les produits : quantité et prix.",
+        "error_name": "Le nom est obligatoire.",
+        "error_phone": "Numéro de téléphone algérien invalide.",
+        "error_stop_desk": "Saisissez le code du point relais.",
+        "error_total": "Montant total invalide.",
+        "error_wilaya": "Choisissez une wilaya dans la liste.",
+        "estimate_hint": "Montant estimé : produits à leur prix avec les mêmes frais de livraison ; confirmé après l’enregistrement.",
+        "first_name": "Prénom",
+        "geo_error": "Impossible de charger la liste des wilayas et communes.",
+        "hint": "Cliquez sur un champ pour le modifier",
+        "increase": "Augmenter la quantité : {name}",
+        "last_name": "Nom",
+        "leave_again": "Appuyez de nouveau dans les 3 secondes pour quitter sans enregistrer la modification.",
+        "locked_shipment": "Le colis de cette commande a déjà été remis au transporteur ; elle ne peut plus être modifiée.",
+        "locked_status": "Cette commande ne peut plus être modifiée : la modification est possible tant qu’elle est en attente de confirmation ou confirmée.",
+        "phone": "Téléphone",
+        "phone_blocked": "Ce numéro est dans votre liste de blocage ; la commande est repassée en revue.",
+        "phone_blocked_confirmed": "Ce numéro est dans votre liste de blocage ; l’expédition de la commande est suspendue jusqu’à la revue.",
+        "product": "Produit",
+        "products_empty": "Aucun produit dans le stock de cette boutique pour l’instant.",
+        "products_error": "Impossible de charger les produits du stock.",
+        "quantity": "Quantité",
+        "remove": "Retirer le produit : {name}",
+        "save": "Enregistrer la modification",
+        "save_error": "Impossible d’enregistrer la modification.",
+        "save_first": "Enregistrez ou annulez la modification de la commande avant de saisir le résultat.",
+        "saved": "Modification enregistrée.",
+        "stop_desk": "Code du point relais chez le transporteur",
+        "store_note": "La modification est enregistrée dans Ordium uniquement et n’est pas envoyée à votre boutique.",
+        "title": "Modifier la commande",
+        "to_desk": "Au bureau",
+        "to_home": "À domicile",
+        "total": "Total",
+        "total_edit": "Modifier le total",
+        "total_with_delivery": "Total avec livraison",
+        "unit_price": "Prix unitaire (DA)",
+        "wilaya": "Wilaya"
+      },
+      "settings_link": "Paramètres de confirmation"
     },
     "confirmation_metrics": {
       "title": "Indicateurs de confirmation des commandes",
@@ -1289,10 +1695,11 @@
       "refresh": "Actualiser les indicateurs",
       "loading": "Chargement des indicateurs…",
       "error": "Impossible de charger les indicateurs. Réessayez avec le bouton Actualiser.",
-      "rate_short": "taux de confirmation",
+      "rate_short": "confirmées parmi les commandes contactées",
       "unstarted_short": "non contactées",
       "progress_short": "en cours",
-      "open_details": "Détails de confirmation"
+      "open_details": "Détails de confirmation",
+      "scope_caption": "Depuis le début · boutique actuelle"
     },
     "common": {
       "cancel": "Annuler",
@@ -1342,7 +1749,7 @@
       "delete_title": "Supprimer cette connexion ?",
       "display_name": "Nom de la connexion",
       "display_name_placeholder": "ex. : Boutique principale",
-      "empty_desc": "Ajoutez une connexion ci-dessus pour qu'ORDIUM commence à recevoir les commandes de cette boutique.",
+      "empty_desc": "Ajoutez une connexion ci-dessous pour qu'ORDIUM commence à recevoir les commandes de cette boutique.",
       "empty_title": "Cette boutique n'est pas encore connectée",
       "external_id": "Identifiant de la boutique sur sa plateforme",
       "external_id_hint": "Utilisez une valeur stable et unique pour cette boutique, comme son domaine principal.",
@@ -1405,7 +1812,7 @@
       "shopify_domain_invalid": "Saisissez un domaine se terminant par .myshopify.com",
       "secret_too_short": "Le secret de signature semble trop court. Copiez la valeur complète depuis l'administration de votre boutique.",
       "secret_saved": "Secret de signature enregistré. Les nouvelles commandes de cette boutique seront désormais acceptées.",
-      "subtitle_all": "Recevez automatiquement les nouvelles commandes de Shopify, YouCan, WooCommerce ou d'une boutique sur votre propre hébergement. Chaque connexion est liée à la boutique sélectionnée et chaque envoi est vérifié par signature.",
+      "subtitle_all": "Recevez automatiquement les nouvelles commandes de Shopify, YouCan, WooCommerce, Ayor ou d'une boutique sur votre propre hébergement. Chaque connexion est liée à la boutique sélectionnée et chaque envoi est vérifié.",
       "pending_count": "en attente du secret de signature",
       "choose_platform": "Choisissez la plateforme de votre boutique : ORDIUM affiche les étapes exactes pour celle-ci.",
       "create_for": "Créer la connexion",
@@ -1423,7 +1830,38 @@
       "secret_dialog_shopify": "Dans l'administration Shopify, ouvrez Paramètres > Notifications > Webhooks et copiez la clé indiquée après « Vos webhooks seront signés avec ».",
       "secret_dialog_generic": "Collez le secret de signature affiché par votre plateforme pour ce webhook.",
       "secret_storage_note": "ORDIUM conserve le secret chiffré et ne l'affiche plus jamais.",
-      "save_secret": "Enregistrer le secret"
+      "save_secret": "Enregistrer le secret",
+      "ayor_summary": "Recevez les commandes de votre boutique et de vos landing pages Ayor via un webhook Ayor.",
+      "ayor_shop_label": "Sous-domaine de la boutique Ayor ou ID de boutique",
+      "ayor_shop_hint": "La première partie de l'adresse de votre boutique Ayor (my-shop dans my-shop.ayor…), ou l'ID de boutique. ORDIUM n'accepte que les commandes de cette boutique.",
+      "ayor_shop_invalid": "Saisissez le sous-domaine de la boutique (lettres, chiffres et tirets) ou son ID",
+      "ayor_step1": "Créez la connexion ici, puis copiez l'URL de réception des commandes. Elle contient une clé secrète et n'est affichée qu'une fois.",
+      "ayor_step2": "Dans Ayor, ouvrez les paramètres webhook (ou contactez le support Ayor) et ajoutez l'URL ORDIUM pour l'événement order.created.",
+      "ayor_step3": "Passez une commande test sur votre boutique Ayor et vérifiez que « Dernière commande reçue » se met à jour ci-dessous.",
+      "url_key_hidden": "L'URL complète contient une clé secrète et n'a été affichée qu'à la création de la connexion. Si vous l'avez perdue, supprimez cette connexion et créez-en une nouvelle.",
+      "created_desc_url_key": "Copiez maintenant l'URL de réception et ajoutez-la dans votre plateforme. Elle contient la clé secrète et ne sera plus affichée après la fermeture de cette fenêtre.",
+      "url_key_warning": "Toute personne disposant de cette URL peut envoyer des commandes à cette boutique. Collez-la uniquement dans votre plateforme et ne la partagez pas.",
+      "add_connection": "Ajouter une connexion",
+      "rejected": {
+        "title": "Commandes de votre boutique non reçues",
+        "hint": "Ce sont de vraies commandes clients. Traitez-les depuis l'administration de votre boutique et corrigez le formulaire de commande pour que les prochaines arrivent complètes.",
+        "handled": "Traité",
+        "reasons": {
+          "phone": "Numéro de téléphone manquant ou invalide",
+          "commune": "Commune ou ville manquante",
+          "wilaya": "Wilaya manquante",
+          "address": "Adresse de livraison manquante",
+          "name": "Nom du client manquant",
+          "currency": "La devise n'est pas le DZD",
+          "amount": "Montant de la commande invalide",
+          "items": "Liste des produits invalide",
+          "order_id": "Numéro de commande manquant"
+        }
+      },
+      "shopify_step6": "Recommandé : créez un second webhook avec l'événement « Order cancellation » et la même URL, pour qu'une commande annulée dans Shopify soit clôturée dans ORDIUM et ne soit jamais expédiée.",
+      "youcan_step5": "Recommandé : ajoutez aussi la même URL pour l'événement d'annulation, pour qu'une commande annulée ne soit jamais expédiée.",
+      "woocommerce_step5": "Recommandé : créez un second webhook avec le sujet « Order updated », la même URL et le même secret, pour qu'une commande annulée dans WooCommerce soit clôturée dans ORDIUM et ne soit jamais expédiée.",
+      "custom_step4": "Quand une commande est annulée, envoyez le même identifiant avec event « order.cancelled » pour qu'elle soit clôturée dans ORDIUM et jamais expédiée."
     },
     "decision": {
       "allow": "Acceptée",
@@ -1446,7 +1884,53 @@
       "mark_returned": "Retournée pour une autre raison",
       "saved": "Résultat enregistré :",
       "change_hint": "Choisissez un autre résultat pour le modifier."
-    }
+    },
+    "phone_lists": {
+      "title": "Listes de numéros",
+      "subtitle": "Numéro bloqué : ses commandes sont rejetées automatiquement. Numéro fiable : ses commandes sont acceptées automatiquement. S’applique à toutes vos boutiques et aux nouvelles commandes uniquement ; la raison apparaît dans le détail de chaque commande.",
+      "phone": "Numéro de téléphone",
+      "list_type": "Liste",
+      "blocked": "Bloqué",
+      "trusted": "Fiable",
+      "all": "Tous",
+      "filter": "Filtrer les listes",
+      "search": "Rechercher un numéro",
+      "note": "Note",
+      "note_placeholder": "Raison (facultatif), ex. : a refusé 3 colis",
+      "add": "Ajouter",
+      "remove": "Retirer de la liste",
+      "loading": "Chargement des listes…",
+      "load_error": "Impossible de charger les listes.",
+      "save_error": "Impossible d’enregistrer la liste.",
+      "empty": "Aucun numéro pour l’instant. Bloquez un numéro ici ou depuis le détail d’une commande.",
+      "empty_filtered": "Aucun numéro ne correspond à la recherche.",
+      "showing": "Affichés",
+      "status_blocked": "Numéro bloqué",
+      "status_trusted": "Numéro fiable",
+      "block": "Bloquer le numéro",
+      "trust": "Marquer comme fiable",
+      "block_question": "Toute future commande de ce numéro sera rejetée automatiquement, dans toutes vos boutiques. Cette commande reste inchangée.",
+      "trust_question": "Toute future commande de ce numéro sera acceptée automatiquement quels que soient les signaux, dans toutes vos boutiques. Cette commande reste inchangée.",
+      "block_yes": "Oui, bloquer",
+      "trust_yes": "Oui, marquer fiable"
+    },
+    "shortcuts": {
+      "toggle": "Raccourcis clavier",
+      "next": "Commande suivante",
+      "previous": "Commande précédente",
+      "cancel": "Annuler la commande (avec confirmation)",
+      "close": "Fermer",
+      "help": "Afficher/masquer les raccourcis",
+      "undo": "Annuler le dernier résultat",
+      "enabled": "Activer les raccourcis à une touche"
+    },
+    "command": {
+      "open": "Aller à",
+      "placeholder": "Où voulez-vous aller ?",
+      "empty": "Aucune page ne porte ce nom.",
+      "current": "Page actuelle"
+    },
+    "owner_only": "Réservé au propriétaire du compte"
   },
   "onboarding": {
     "step1": {
@@ -1477,7 +1961,8 @@
     "eyebrow": "Prise en main",
     "next": "Suivant",
     "previous": "Précédent",
-    "progress": "Progression de la configuration"
+    "progress": "Progression de la configuration",
+    "step_done": "Fait"
   },
   "manual_confirmation_home": {
     "badge": "Confirmation des commandes avec votre équipe",
@@ -1604,18 +2089,12 @@
       "title": "Le moteur de risque ORDIUM"
     },
     "pricing": {
-      "cta": "Ouvrir le tableau de bord",
-      "disclaimer": "Les chiffres de performance, de disponibilité, de taux de fraude et de conformité ne sont affichés dans le produit que s'ils reposent sur des mesures ou un périmètre explicitement documenté.",
-      "feat_1": "Simulateur d'intégration pour le développement et les tests",
-      "feat_2": "API d'évaluation du risque des commandes live",
-      "feat_3": "Clés API à portée limitée et signature des webhooks",
-      "feat_4": "Graphe d'identités et télémétrie du risque par marchand",
-      "feat_5": "Aucune facturation ni frais de dépassement dans la version actuelle",
-      "feat_6": "Suivi manuel par WhatsApp ou téléphone avec indicateurs de confirmation",
-      "no_payment": "Aucun paiement requis",
-      "period": "pour la version MVP actuelle",
-      "subtitle": "La version actuelle n'inclut ni abonnement payant, ni offres, ni frais de dépassement, ni garantie de niveau de service. Les offres commerciales seront annoncées lorsque la facturation sera disponible.",
-      "title": "Gratuit pendant la phase MVP."
+      "title": "Commencez gratuitement, payez quand votre boutique grandit.",
+      "subtitle": "Prix en dinars algériens. Paiement unique via Chargily par EDAHABIA ou CIB, sans prélèvement automatique ni engagement.",
+      "plans": "Offres",
+      "free_note": "Sans carte et sans limite de durée",
+      "cta_free": "Commencer gratuitement",
+      "footnote": "Chaque commande live est comptée une fois ; les commandes TEST et les réévaluations sont gratuites, et les messages de confirmation WhatsApp sont inclus. Un changement d’offre est immédiat ; à la fin d’une offre non renouvelée, l’offre gratuite s’applique."
     },
     "security": {
       "eyebrow": "SÉCURITÉ ORDIUM",
@@ -1669,7 +2148,8 @@
       "operations": "Traitement des commandes",
       "account": "Compte",
       "developers": "Développeurs",
-      "shipping": "Expédition"
+      "shipping": "Expédition",
+      "confirmation": "Confirmation"
     },
     "stores": {
       "title": "Boutiques",
@@ -1677,7 +2157,7 @@
     },
     "integrations": {
       "title": "Connexion de la boutique",
-      "desc": "Recevez les commandes automatiquement depuis Shopify, YouCan, WooCommerce ou votre propre boutique."
+      "desc": "Recevez les commandes automatiquement depuis Shopify, YouCan, WooCommerce, Ayor ou votre propre boutique."
     },
     "confirmation": {
       "title": "Confirmation des commandes",
@@ -1725,7 +2205,12 @@
       "expires": "expire",
       "current": "Actuelle",
       "session_closed": "Session déconnectée.",
-      "close_session": "Déconnecter"
+      "close_session": "Déconnecter",
+      "password_same": "Choisissez un mot de passe différent de l’actuel.",
+      "password_wrong_current": "Le mot de passe actuel est incorrect.",
+      "reset_sent": "Nous avons envoyé à votre e-mail un lien valable 60 minutes pour choisir un nouveau mot de passe.",
+      "password_hint_rules": "Au moins 12 caractères, avec une majuscule, une minuscule et un chiffre. Vous restez connecté sur cet appareil, les autres sont déconnectés, et un e-mail de confirmation vous est envoyé.",
+      "no_current_password": "Vous ne connaissez pas le mot de passe actuel ? Recevoir un lien par e-mail"
     },
     "usage": {
       "title": "Utilisation et forfait",
@@ -1779,7 +2264,13 @@
         "link": "Relier",
         "delete_title": "Supprimer la liaison avec le transporteur ?",
         "delete_desc": "La liaison et ses clés enregistrées seront supprimées. Impossible si des expéditions actives ou des routes l'utilisent.",
-        "delete_confirm": "Oui, supprimer la liaison"
+        "delete_confirm": "Oui, supprimer la liaison",
+        "ecotrack_auto_validate": "Demander l'enlèvement automatiquement après la création du colis",
+        "ecotrack_auto_validate_hint": "Si désactivé, le colis reste « prêt à expédier » chez le transporteur jusqu'à ce que vous l'expédiiez depuis son tableau de bord.",
+        "token_required": "Saisissez le token API de votre compte chez le transporteur.",
+        "ecotrack_token_hint": "Générez le token dans votre compte {carrier} (paramètres API) puis collez-le ici. S'il est refusé, demandez à {carrier} d'activer l'accès API pour votre compte.",
+        "link_another": "Lier un autre transporteur",
+        "test_short": "Tester"
       },
       "dispatch": {
         "title": "Envoi et routes",
@@ -1892,6 +2383,39 @@
       "unit_minutes": "minutes",
       "unit_hours": "heures",
       "unit_days": "jours"
+    },
+    "team": {
+      "title": "Équipe et permissions",
+      "desc": "Invitez l’équipe de confirmation et d’autres membres par e-mail, et choisissez ce que chacun voit et fait."
+    },
+    "whatsapp_auto": {
+      "title": "WhatsApp automatique"
+    },
+    "call_rules": {
+      "title": "Règles d'appel",
+      "desc": "Combien de fois rappeler un client qui ne répond pas, quand, et ce qui se passe après la dernière tentative.",
+      "saved": "Règles d'appel enregistrées.",
+      "save": "Enregistrer les règles d'appel",
+      "max_attempts": "Tentatives avant arrêt",
+      "max_attempts_hint": "Seuls les appels « Ne répond pas » comptent. Entre 1 et 10.",
+      "retry": "Attente avant de rappeler",
+      "retry_hint": "Après « Ne répond pas », la commande revient dans la file après ce délai. Entre 15 et 1440 minutes.",
+      "hours": "Heures d'appel (heure d'Alger)",
+      "hours_hint": "Tout rappel prévu hors de ces heures est déplacé au début de la plage suivante.",
+      "hours_start": "De",
+      "hours_end": "À",
+      "hours_format": "Saisissez l'heure au format HH:MM.",
+      "hours_order": "La fin doit être après le début.",
+      "on_max": "Après la dernière tentative sans réponse",
+      "on_max_unreachable": "La placer dans « Injoignable »",
+      "on_max_unreachable_hint": "Elle quitte la file et vous décidez : un dernier appel ou l'annulation. Rien n'est annulé sans vous.",
+      "on_max_cancel": "L'annuler automatiquement",
+      "on_max_cancel_hint": "La commande est annulée pour « Injoignable » sans intervention de votre part.",
+      "preview_after": "Après {n} tentatives sans réponse,",
+      "preview_after_one": "Après {n} tentative sans réponse,",
+      "preview_unreachable": "la commande passe dans la liste « Injoignable » et vous décidez.",
+      "preview_cancel": "la commande est annulée automatiquement pour « Injoignable ».",
+      "preview_retry": "Un client qui ne répond pas est rappelé après {m} minutes, entre {start} et {end} (heure d'Alger)."
     }
   },
   "mkt": {
@@ -2058,11 +2582,6 @@
     "docs": {
       "general_note": "Toutes les données sont limitées à votre compte, à l'environnement et à la boutique sélectionnée. Les limites de requêtes dépendent de la configuration de l'API. La confirmation manuelle enregistre les actions de votre équipe ; la confirmation WhatsApp automatique envoie un seul message depuis le numéro Ordium une fois celui-ci activé."
     },
-    "pricing": {
-      "price": "Gratuit",
-      "price_note": "0 DZD pendant la bêta actuelle",
-      "plan": "Version bêta"
-    },
     "auth": {
       "dev_link": "Développeurs : documentation de l'API",
       "login_subtitle": "Connectez-vous pour suivre et confirmer les commandes de votre boutique.",
@@ -2093,7 +2612,8 @@
       "label": "Imprimer l'étiquette",
       "refresh": "Actualiser le statut",
       "retry": "Réessayer",
-      "retry_failed": "Échec de la nouvelle tentative"
+      "retry_failed": "Échec de la nouvelle tentative",
+      "more": "Plus"
     },
     "cancel_modal": {
       "confirm": "Oui, annuler l'expédition",
@@ -2112,10 +2632,12 @@
     "coming_soon": "Cette page est en préparation et sera bientôt disponible.",
     "description": "Chaque colis sorti de votre boutique ou de l'entrepôt du transporteur, de l'envoi jusqu'à la livraison ou au retour.",
     "dispatch_modal": {
-      "desc": "Saisissez l'identifiant de la commande pour l'envoyer maintenant au transporteur.",
+      "desc": "Saisissez le numéro de commande pour l'envoyer au transporteur maintenant.",
       "order_id": "Identifiant de commande",
       "submit": "Envoyer",
-      "title": "Envoi manuel d'une commande"
+      "title": "Envoi manuel d'une commande",
+      "order_hint": "Vous pouvez saisir le numéro affiché sur la page des commandes.",
+      "order_number": "Numéro de commande"
     },
     "drawer": {
       "decision": "Décision Ordium",
@@ -2137,7 +2659,24 @@
       "next_attempt": "Prochaine tentative",
       "parcel": "Colis",
       "stages": "Étapes de l'expédition",
-      "title": "Expédition"
+      "title": "Expédition",
+      "call": "Appeler",
+      "carrier_reasons": "Motif du transporteur",
+      "carrier_remarks": "Remarques du transporteur",
+      "carrier_timeline": "Suivi du transporteur",
+      "copied": "Copié",
+      "copy_tracking": "Copier le numéro de suivi",
+      "delivered_on": "Livré le",
+      "driver": "Livreur",
+      "event_source_manual": "Manuel",
+      "event_source_poll": "Synchro auto",
+      "event_source_webhook": "Webhook transporteur",
+      "now_at": "Actuellement à",
+      "ordium_log": "Journal ORDIUM",
+      "returned_on": "Retourné le",
+      "show_all": "Tout afficher",
+      "show_less": "Afficher moins",
+      "updated_ago": "Mis à jour"
     },
     "empty": {
       "desc": "Aucune expédition ne correspond aux filtres actuels.",
@@ -2164,7 +2703,7 @@
       "out_of_stock": "Produit en rupture de stock.",
       "unmapped_product": "Un produit de la commande n'est pas associé au stock.",
       "wrong_state": "Cette action n'est pas possible dans l'état actuel de l'expédition.",
-      "carrier_auth_failed": "Impossible de vérifier les clés du transporteur. Vérifiez l'identifiant et le jeton.",
+      "carrier_auth_failed": "Le transporteur a refusé le token API. Vérifiez que vous l'avez copié en entier depuis votre compte.",
       "carrier_not_available": "Ce transporteur n'est pas disponible dans cet environnement.",
       "carrier_already_linked": "Ce transporteur est déjà relié à cette boutique.",
       "carrier_in_use": "Impossible de supprimer la liaison : des expéditions actives ou des routes l'utilisent.",
@@ -2173,7 +2712,8 @@
       "store_id_required": "Sélectionnez d'abord une boutique.",
       "fallback_same_as_primary": "Le transporteur de secours doit différer du principal.",
       "carrier_account_invalid": "Le transporteur choisi n'est pas valide.",
-      "order_closed": "La commande est clôturée (annulée, retournée ou livrée) et ne peut pas être expédiée."
+      "order_closed": "La commande est clôturée (annulée, retournée ou livrée) et ne peut pas être expédiée.",
+      "carrier_api_disabled": "Le token est correct, mais l'accès API est désactivé pour votre compte chez le transporteur. Demandez-lui de l'activer puis réessayez."
     },
     "fail_alert": "Commandes non transmises au transporteur :",
     "fail_alert_action": "Afficher et corriger",
@@ -2188,7 +2728,8 @@
       "merchant": "Depuis votre boutique",
       "next": "Prochain passage",
       "title": "Prochains passages",
-      "warehouse": "Depuis l'entrepôt"
+      "warehouse": "Depuis l'entrepôt",
+      "parcels": "colis"
     },
     "print_labels": "Imprimer mes étiquettes",
     "refresh": "Actualiser",
@@ -2230,7 +2771,10 @@
       "picked_up": "Récupérée",
       "in_transit": "En route",
       "out_for_delivery": "En livraison",
-      "delivered": "Livrée"
+      "delivered": "Livrée",
+      "collected": "Encaissé",
+      "paid": "Payé",
+      "payout_ready": "Prêt au paiement"
     },
     "status": {
       "pending_dispatch": "Envoi en cours",
@@ -2253,12 +2797,68 @@
       "out_of_stock": "Produit en rupture de stock.",
       "unmapped_product": "Produit non associé au stock.",
       "mixed_source": "Produits issus de sources de stock différentes.",
-      "no_store": "La commande n'est liée à aucune boutique."
+      "no_store": "La commande n'est liée à aucune boutique.",
+      "plan_no_shipping": "L’expédition n’est pas incluse dans votre offre actuelle. Passez à une offre payante pour expédier cette commande."
     },
     "print_modal": {
       "title": "Mes étiquettes",
       "count": "étiquettes prêtes à imprimer",
       "note": "Ceci ne concerne que la page actuelle."
+    },
+    "carrier_status": {
+      "annule": "Annulé",
+      "en_hub": "Au hub",
+      "en_livraison": "En livraison",
+      "en_preparation": "En préparation",
+      "en_preparation_stock": "En préparation (stock)",
+      "en_ramassage": "En ramassage",
+      "encaisse_non_paye": "Encaissé non payé",
+      "livre_non_encaisse": "Livré non encaissé",
+      "order_information_received_by_carrier": "Commande reçue par le transporteur",
+      "paiements_prets": "Paiements prêts",
+      "paye_et_archive": "Payé et archivé",
+      "prete_a_expedier": "Prête à expédier",
+      "retour_archive": "Retour archivé",
+      "retour_chez_livreur": "Retour chez le livreur",
+      "retour_en_traitement": "Retour en traitement",
+      "retour_recu": "Retour reçu",
+      "retour_transit_entrepot": "Retour en transit vers l'entrepôt",
+      "suspendu": "Suspendu",
+      "vers_hub": "Vers le hub",
+      "vers_wilaya": "Vers la wilaya",
+      "accepted": "Reçu par le transporteur",
+      "picked_up": "Ramassé",
+      "in_transit": "En transit",
+      "out_for_delivery": "En livraison",
+      "delivery_attempt_failed": "Tentative de livraison échouée",
+      "delivered": "Livré",
+      "returning": "Retour en cours",
+      "returned": "Retourné",
+      "cancelled": "Annulé"
+    },
+    "money": {
+      "cod": "Montant à encaisser",
+      "delivery_fee": "Frais de livraison",
+      "net": "Net pour vous",
+      "other_fees": "Autres frais",
+      "return_fee": "Frais de retour",
+      "stage_collected": "Encaissé par le transporteur",
+      "stage_delivered": "Livré",
+      "stage_paid": "Payé",
+      "stage_payout_ready": "Paiement prêt",
+      "stages": "Étapes du paiement"
+    },
+    "filter_toggle": "Filtrer",
+    "latest": {
+      "label": "Dernier statut",
+      "none": "Aucune mise à jour"
+    },
+    "more_actions": "Plus",
+    "rel": {
+      "day": "j",
+      "hour": "h",
+      "min": "min",
+      "now": "maintenant"
     }
   },
   "pending": {
@@ -2267,7 +2867,7 @@
     "tabs_label": "Motif de blocage",
     "tab": {
       "review": "À examiner",
-      "stock": "Rupture de stock",
+      "stock": "Produits et stock",
       "rejected": "Rejetées"
     },
     "older_than_48": "Plus de 48 h",
@@ -2326,13 +2926,47 @@
       "unmapped_product": "Produit non lié au stock.",
       "mixed_source": "Les produits viennent de sources de stock différentes.",
       "no_store": "La commande n'est liée à aucune boutique.",
-      "out_of_stock": "Stock insuffisant pour cette commande."
+      "out_of_stock": "Stock insuffisant pour cette commande.",
+      "plan_no_shipping": "L’expédition n’est pas incluse dans votre offre actuelle. Passez à une offre payante pour expédier cette commande."
     },
     "link_products": "Lier les produits",
     "no_warehouse": "Choisissez d'abord un entrepôt avec du stock",
     "confirm_cancel_stock": {
       "title": "Annuler la commande (rupture de stock) ?",
       "desc": "La commande sera annulée faute de stock et ne comptera pas comme un mauvais résultat."
+    },
+    "keep": "Retour",
+    "confirm_approve": {
+      "title": "Accepter et envoyer cette commande au transporteur ?",
+      "desc": "Le colis part chez le transporteur et quitte cette liste d'attente."
+    },
+    "send_now": "Envoyer maintenant",
+    "link": {
+      "no_sku": "(sans SKU)",
+      "search": "Rechercher dans votre stock…",
+      "choose": "Choisir le produit",
+      "no_match": "Aucun produit de ce nom dans votre stock.",
+      "create": "Nouveau produit avec ce nom",
+      "submit": "Lier",
+      "hint": "Choisissez le produit correspondant dans votre stock, ou créez-le en un clic. Le lien s'applique à toutes les commandes en attente avec le même produit.",
+      "loading": "Chargement des produits du stock…",
+      "done": "Produit lié ; la commande n'est plus bloquée pour lui.",
+      "done_partial": "Produit lié. D'autres produits de cette commande restent à lier.",
+      "drawer_title": "Lier le produit",
+      "primary": "Lier le produit",
+      "row_btn": "Lier",
+      "unlinked": "Non lié"
+    },
+    "stock_line": {
+      "available_now": "Disponible maintenant"
+    },
+    "dispatch_from_named": "Envoyer depuis",
+    "more": "Plus",
+    "more_actions": "Plus d'actions",
+    "send_other_wh": "Envoyer depuis un autre entrepôt",
+    "confirm_approve_unlinked": {
+      "title": "Accepter et expédier sans lier le produit ?",
+      "desc": "Le colis part de votre propre stock et le stock Ordium n’est pas décompté, car le produit n’est pas lié. Pour un stock exact, liez plutôt le produit."
     }
   },
   "inventory": {
@@ -2407,12 +3041,16 @@
       "deposit": "Dépôt"
     },
     "link": {
-      "title": "Créer un produit avec ce SKU",
-      "desc": "Les articles des commandes sont rapprochés des produits uniquement par SKU. Créez un produit avec le même SKU pour lever la mise en attente.",
+      "created": "Produits créés : ",
+      "skipped": ", ignorés : ",
+      "none_selected": "Sélectionnez au moins un produit",
+      "include": "Inclure ce produit",
+      "title": "Lier tous les produits non liés",
+      "desc": "Les articles des commandes sont associés aux produits uniquement par SKU. Sélectionnez les produits à créer en une fois.",
       "unmapped": "SKU non rapproché",
       "wrong_sku": "Si le SKU est erroné, corrigez-le dans votre boutique ou chez le transporteur pour qu'il corresponde à un produit existant.",
       "account": "Transporteur",
-      "submit": "Créer le produit",
+      "submit": "Créer les produits sélectionnés",
       "missing": "Choisissez le compte transporteur",
       "done": "Produit créé"
     },
@@ -2433,11 +3071,27 @@
     "product": {
       "add_title": "Ajouter un produit",
       "edit_title": "Modifier le produit",
-      "desc": "Un produit conservé dans votre boutique, ou ses informations.",
+      "desc": "Un produit conservé dans votre boutique ou chez le transporteur, ou ses informations et sa quantité.",
       "name": "Nom du produit",
       "fulfillment": "Lieu de stockage",
       "weight": "Poids en grammes (facultatif)",
-      "saved": "Produit enregistré"
+      "saved": "Produit enregistré",
+      "own_qty": "Quantité chez moi (facultatif)",
+      "own_qty_hint": "Laissez vide si vous ne comptez pas ce produit ; aucune commande ne sera alors bloquée pour manque de stock.",
+      "delete": "Supprimer le produit",
+      "delete_confirm": "Confirmer la suppression",
+      "deleted": "Produit supprimé",
+      "category": "Type de produit",
+      "category_store": "Type principal de la boutique",
+      "category_none": "Non défini",
+      "no_carrier": "Aucune société de livraison n'est liée à votre boutique. Liez-en une dans les paramètres, puis revenez lier le produit.",
+      "carrier_account": "Société de livraison qui détient le produit",
+      "external_id": "Code du produit chez la société de livraison (facultatif)",
+      "external_id_hint": "Laissez vide si la société de livraison utilise le même SKU.",
+      "carrier_no_stock": "La société de livraison liée à votre boutique ne garde pas le stock des marchands via ORDIUM : elle récupère les colis chez vous et les livre. Choisissez « Chez moi » et saisissez la quantité que vous avez.",
+      "use_merchant": "Le mettre « Chez moi »",
+      "carrier_qty": "Quantité chez la société de livraison",
+      "carrier_qty_hint": "Telle qu'affichée dans le tableau de bord de la société de livraison. ORDIUM la déduit à chaque commande et envoie la commande pour être préparée depuis leur stock."
     },
     "fulfillment": {
       "carrier": "Chez le transporteur",
@@ -2447,8 +3101,739 @@
       "sku_already_exists": "Un produit avec ce SKU existe déjà.",
       "sku_required": "Le SKU est obligatoire.",
       "invalid_deposit_transition": "Un dépôt ne peut pas revenir à un statut précédent.",
-      "store_id_required": "Choisissez d'abord une boutique."
+      "store_id_required": "Choisissez d'abord une boutique.",
+      "below_reserved": "La quantité est inférieure à celle réservée pour les commandes en cours.",
+      "stock_reserved": "La quantité ne peut pas être modifiée car une partie est réservée à des commandes.",
+      "product_has_stock": "Un produit avec du stock ne peut pas être supprimé. Mettez d'abord sa quantité à zéro."
     },
-    "no_sku_note": "articles sans SKU — ajoutez des SKU à ces produits dans votre boutique"
+    "no_sku_note": "articles sans SKU — ajoutez des SKU à ces produits dans votre boutique",
+    "link_this": "Lier ce produit à la société de livraison",
+    "syncing": "Synchronisation…"
+  },
+  "analytics": {
+    "title": "Analyses de la boutique",
+    "subtitle": "Commandes, confirmation, livraison, clients, produits et risque — calculés à partir des données réelles de votre boutique.",
+    "refresh": "Actualiser",
+    "filters": "Filtres d'analyse",
+    "sections": "Sections d'analyse",
+    "loading": "Chargement des analyses…",
+    "error_title": "Impossible de charger les analyses",
+    "error_desc": "Le rapport n'a pas pu être calculé pour le moment. Réessayez dans un instant.",
+    "retry": "Réessayer",
+    "empty": "Aucune donnée pour cette période.",
+    "no_orders": "Aucune commande sur cette période et ce périmètre : les chiffres sont nuls ou indisponibles.",
+    "vs_previous": "vs période précédente",
+    "based_on": "Sur {n} résultats",
+    "low_sample": "Seulement {n} résultats (moins de {min}) : taux indicatifs.",
+    "compared_with": "comparé au {from} – {to}",
+    "updated_at": "Calculé à {time}",
+    "mixed_currency": "Les commandes utilisent plusieurs devises ({list}). Totaux par devise ; moyennes en {currency} uniquement.",
+    "value_in": "Valeur en {currency}",
+    "in_currency": "Commandes en {currency}",
+    "group": {
+      "volume": "Volume de commandes",
+      "value_rates": "Valeur et taux"
+    },
+    "chart": {
+      "evolution": "{metric} dans le temps",
+      "evolution_hint": "Sélectionnez une carte pour la tracer."
+    },
+    "drill": {
+      "view_orders": "Voir les commandes",
+      "current_store_only": "Ouvre les commandes de la boutique sélectionnée en haut"
+    },
+    "drilldown": {
+      "active": "Filtré depuis les analyses :",
+      "clear": "Retirer le filtre"
+    },
+    "env": {
+      "live": "LIVE",
+      "test": "TEST",
+      "mismatch": "L'environnement du rapport diffère de la sélection ; actualisez la page."
+    },
+    "insights": {
+      "title": "Constats",
+      "inspect": "Voir les données"
+    },
+    "filter": {
+      "period": "Période",
+      "from": "Du",
+      "to": "Au",
+      "apply": "Appliquer",
+      "granularity": "Intervalle",
+      "store": "Boutique",
+      "all_stores": "Toutes les boutiques",
+      "status": "Statut",
+      "decision": "Décision de risque",
+      "source": "Source",
+      "carrier": "Transporteur",
+      "product": "Produit",
+      "any": "Tous",
+      "remove": "Retirer le filtre"
+    },
+    "preset": {
+      "today": "Aujourd'hui",
+      "yesterday": "Hier",
+      "last_7_days": "7 derniers jours",
+      "last_30_days": "30 derniers jours",
+      "last_90_days": "90 derniers jours",
+      "this_month": "Ce mois-ci",
+      "previous_month": "Mois précédent",
+      "custom": "Période personnalisée"
+    },
+    "granularity": {
+      "auto": "Automatique",
+      "hour": "Par heure",
+      "day": "Par jour",
+      "week": "Par semaine",
+      "month": "Par mois"
+    },
+    "tab": {
+      "overview": "Vue d'ensemble",
+      "orders": "Commandes",
+      "confirmation": "Confirmation",
+      "shipping": "Livraison",
+      "risk": "Risque",
+      "customers": "Clients",
+      "products": "Produits et stock",
+      "geography": "Wilayas"
+    },
+    "status": {
+      "pending": "En attente",
+      "confirmed": "Confirmée",
+      "shipped": "Expédiée",
+      "delivered": "Livrée",
+      "cancelled": "Annulée",
+      "returned": "Retournée / refusée"
+    },
+    "decision": {
+      "allow": "Acceptée",
+      "review": "À vérifier",
+      "reject": "Rejetée",
+      "not_evaluated": "Non évaluée"
+    },
+    "kpi": {
+      "total_orders": "Total des commandes",
+      "new_orders": "Nouvelles (non contactées)",
+      "awaiting_confirmation": "En attente de confirmation",
+      "pending_orders": "En attente",
+      "confirmed_orders": "Confirmées",
+      "shipped_orders": "Expédiées",
+      "delivered_orders": "Livrées",
+      "returned_orders": "Retournées / refusées",
+      "cancelled_orders": "Annulées",
+      "primary_value": "Valeur totale des commandes",
+      "primary_delivered_value": "Valeur livrée",
+      "aov": "Panier moyen",
+      "delivered_aov": "Panier moyen livré",
+      "delivery_success_rate": "Taux de livraison réussie",
+      "confirmation_rate": "Taux de confirmation",
+      "cancellation_rate": "Taux d'annulation",
+      "return_rate": "Taux de retour / refus",
+      "requiring_confirmation": "À confirmer",
+      "confirmed": "Confirmées",
+      "rejected": "Refusées à la confirmation",
+      "unresolved": "Contactées, sans résultat",
+      "untouched_pending": "Pas encore contactées",
+      "failure_rate": "Taux d'échec de confirmation",
+      "time_to_confirmation": "Délai moyen de confirmation",
+      "shipments": "Expéditions",
+      "awaiting_dispatch": "En attente d'envoi",
+      "in_transit": "En transit",
+      "delivered": "Livrées",
+      "returned": "Retournées / refusées",
+      "dispatch_failed": "Envoi échoué",
+      "dispatch_to_delivery": "Envoi → livraison",
+      "order_to_delivery": "Commande → livraison",
+      "confirmation_to_dispatch": "Confirmation → envoi",
+      "evaluated": "Commandes évaluées",
+      "avg_score": "Score de risque moyen",
+      "high_risk": "Risque élevé",
+      "medium_risk": "Risque moyen",
+      "low_risk": "Risque faible",
+      "decision_allow": "Acceptées",
+      "decision_review": "À vérifier",
+      "decision_reject": "Rejetées par les règles",
+      "unique_customers": "Clients uniques",
+      "new_customers": "Nouveaux clients",
+      "returning_customers": "Clients fidèles",
+      "repeat_customer_rate": "Taux de clients récurrents",
+      "avg_orders_per_customer": "Commandes par client",
+      "avg_customer_value": "Valeur moyenne par client",
+      "multi_return_customers": "Clients avec 2+ retours",
+      "stock_on_hand": "Stock physique",
+      "stock_available": "Disponible",
+      "stock_reserved": "Réservé",
+      "stock_inbound": "En arrivage",
+      "low_stock": "Stock bas",
+      "out_of_stock": "En rupture",
+      "products": "Produits"
+    },
+    "def": {
+      "total_orders": "Commandes créées sur la période, après filtres.",
+      "new_orders": "Commandes en attente sans tentative de confirmation.",
+      "awaiting_confirmation": "Commandes en attente déjà contactées, sans résultat final.",
+      "total_value": "Somme des montants des commandes créées, dans la devise principale.",
+      "delivered_value": "Somme des montants des commandes livrées.",
+      "aov": "Valeur totale ÷ nombre de commandes (toutes les commandes créées, devise principale).",
+      "delivered_aov": "Valeur livrée ÷ commandes livrées.",
+      "order_delivery_rate": "Livrées ÷ (livrées + retournées). Les commandes en cours ne comptent pas.",
+      "order_return_rate": "Retournées ÷ (livrées + retournées).",
+      "cancellation_rate": "Annulées ÷ toutes les commandes créées.",
+      "confirmation_rate": "Uniquement d'après les confirmations : commandes dont la dernière tentative décisive est « confirmée » ÷ commandes confirmées ou refusées.",
+      "time_to_confirmation": "Première tentative « confirmée » moins l'heure de création.",
+      "shipment_delivery_rate": "Livrées ÷ (livrées + retournées). Les expéditions en attente ou en transit sont exclues.",
+      "shipment_return_rate": "Retournées ÷ (livrées + retournées).",
+      "dispatch_to_delivery": "Heure de livraison moins heure d'envoi, si les deux sont connues.",
+      "order_to_delivery": "Heure de livraison moins création de la commande.",
+      "confirmation_to_dispatch": "Heure d'envoi moins première confirmation, si les deux existent.",
+      "repeat_customer_rate": "Clients avec 2+ commandes sur la période ÷ clients avec 1+ commande.",
+      "new_customers": "Clients dont la première commande dans cette boutique tombe dans la période. Les numéros sont normalisés (+213 et 0 comptent une fois).",
+      "risk_levels": "Dernier score comparé à vos seuils de vérification et de rejet.",
+      "product_value": "Quantité × prix unitaire des lignes",
+      "available_stock": "Physique moins réservé : votre local plus les entrepôts transporteur de cet environnement.",
+      "days_of_stock": "Unités disponibles ÷ moyenne journalière expédiée ou livrée sur 14 jours."
+    },
+    "unit": {
+      "minutes": "{n} min",
+      "hours": "{n} h",
+      "days": "{n} jours",
+      "pp": "pts"
+    },
+    "attention": {
+      "title": "À traiter maintenant",
+      "hint": "Situation actuelle, indépendante de la période.",
+      "stale_pending_confirmation": "En attente depuis plus de {h} h",
+      "pending_risk_review": "En attente avec décision à vérifier ou rejet",
+      "dispatch_failed": "Expéditions dont l'envoi a échoué",
+      "held_shipments": "Expéditions en attente de décision"
+    },
+    "orders": {
+      "by_status": "Commandes par statut actuel",
+      "volume_over_time": "Commandes dans le temps",
+      "aov_over_time": "Panier moyen dans le temps",
+      "funnel": "Où se perdent les commandes",
+      "funnel_hint": "Commandes de la période ayant atteint chaque étape, selon leur statut actuel.",
+      "lost": "Perdues : {cancelled} annulées, {returned} retournées ou refusées.",
+      "by_decision": "Commandes par décision de risque",
+      "by_source": "Commandes par source",
+      "source_sub": "Livraison réussie {rate} · {cancelled} annulées",
+      "by_store": "Commandes par boutique",
+      "no_store": "Sans boutique",
+      "value_distribution": "Répartition des montants",
+      "peak": "Jours et heures de pointe",
+      "peak_hint": "Le plus actif : {day}, vers {hour} h (heure de la boutique).",
+      "cell": "{day} {hour} h — {n} commandes",
+      "new_vs_repeat": "Nouveaux vs clients récurrents",
+      "new_vs_repeat_hint": "Une commande récurrente vient d'un numéro ayant déjà commandé dans cette boutique."
+    },
+    "funnel": {
+      "created": "Créées",
+      "confirmed_or_later": "Confirmées ou plus",
+      "shipped_or_later": "Expédiées ou plus",
+      "delivered": "Livrées"
+    },
+    "customers": {
+      "new_orders": "Premières commandes",
+      "repeat_orders": "Commandes récurrentes",
+      "unknown": "Sans téléphone",
+      "growth": "Nouveaux clients dans le temps",
+      "top": "Meilleurs clients",
+      "privacy": "Les numéros sont masqués.",
+      "multi_return": "Clients aux retours répétés",
+      "multi_return_hint": "Deux commandes retournées ou refusées ou plus sur la période.",
+      "without_phone": "{n} commandes sans téléphone ne sont pas comptées comme clients."
+    },
+    "confirmation": {
+      "over_time": "Résultats de confirmation dans le temps",
+      "by_channel": "Résultat par canal",
+      "channel_sub": "{c} confirmées · {r} refusées",
+      "attempt_outcomes": "Toutes les tentatives par résultat",
+      "avg_attempts": "{n} tentatives par commande contactée en moyenne.",
+      "waiting": "En attente trop longtemps",
+      "waiting_hint": "Commandes en attente depuis plus de {h} h actuellement.",
+      "none_waiting": "Aucune commande n'attend trop longtemps."
+    },
+    "channel": {
+      "whatsapp": "WhatsApp",
+      "manual_call": "Appel"
+    },
+    "attempt": {
+      "contact_started": "Contact lancé",
+      "confirmed": "Confirmée",
+      "cancelled": "Refusée",
+      "no_answer": "Pas de réponse",
+      "callback_requested": "Rappel demandé",
+      "needs_review": "À vérifier"
+    },
+    "age": {
+      "24_48h": "24–48 h",
+      "48_72h": "48–72 h",
+      "over_72h": "Plus de 72 h"
+    },
+    "shipping": {
+      "over_time": "Résultats de livraison dans le temps",
+      "over_time_hint": "Expéditions groupées par date de création.",
+      "carriers": "Comparaison des transporteurs",
+      "carriers_hint": "Trié par livraison réussie. Taux calculés sur les livrées et retournées uniquement.",
+      "best": "Meilleur",
+      "low_sample": "peu de résultats",
+      "self_delivery": "Livraison propre",
+      "no_carrier": "Sans transporteur",
+      "filter_carrier": "Seulement {name}",
+      "stale": "{n} en transit depuis plus de {d} jours",
+      "returning": "{n} retours en cours"
+    },
+    "risk": {
+      "disclaimer": "Les décisions de risque sont des évaluations automatiques, pas des fraudes avérées. Une commande rejetée n'est pas une fraude prouvée.",
+      "level_hint": "Score de {min} et plus",
+      "level_range": "Score {min}–{max}",
+      "level_below": "Score inférieur à {max}",
+      "over_time": "Décisions signalées dans le temps",
+      "distribution": "Répartition des scores",
+      "signals": "Signaux de risque les plus fréquents",
+      "signals_hint": "Part des commandes évaluées où le signal a augmenté le score.",
+      "flagged_reasons": "Principales raisons des commandes signalées",
+      "flagged_hint": "Part des décisions à vérifier/rejetées portant ce signal.",
+      "no_signals": "Aucun signal de risque sur la période.",
+      "outcomes": "Décision et issue réelle",
+      "outcomes_hint": "Statut actuel par décision. Aucun label de fraude n'existe : aucun taux de faux positifs n'est calculé.",
+      "by_store": "Part signalée par boutique",
+      "by_source": "Part signalée par source"
+    },
+    "products": {
+      "by_units": "Meilleures ventes en unités",
+      "by_value": "Produits par valeur",
+      "click_to_filter": "Sélectionnez un produit pour filtrer tout le rapport.",
+      "sub": "{orders} commandes · SKU {sku}",
+      "returns": "Taux de retour les plus élevés",
+      "returns_hint": "Uniquement les produits avec au moins {n} commandes livrées ou retournées.",
+      "returns_sub": "{r} retournées pour {d} livrées",
+      "no_returns": "Pas encore assez de résultats par produit.",
+      "trend": "Tendance de la demande des meilleurs produits"
+    },
+    "inventory": {
+      "title": "Inventaire",
+      "snapshot": "Stock actuel à {time} — indépendant de la période.",
+      "no_history": "{n} sans historique de ventes",
+      "items": "Produits à surveiller",
+      "items_hint": "Les jours de stock utilisent les {days} derniers jours de commandes expédiées et livrées ; affichés seulement s'il y a des ventes.",
+      "none": "Aucun produit configuré.",
+      "open": "Ouvrir l'inventaire",
+      "per_day": "{n}/jour",
+      "more": "{n} autres produits dans l'inventaire.",
+      "movements": "Mouvements de stock",
+      "movements_hint": "Historique des unités sorties et entrées sur la période.",
+      "units_out": "Unités expédiées",
+      "units_in": "Unités retournées ou déposées"
+    },
+    "stock": {
+      "out_of_stock": "Rupture",
+      "low_stock": "Bas",
+      "ok": "OK"
+    },
+    "geo": {
+      "orders": "Commandes par wilaya",
+      "returns": "Taux de retour par wilaya",
+      "returns_hint": "Wilayas avec au moins {n} expéditions livrées ou retournées.",
+      "no_returns": "Pas encore assez de résultats par wilaya.",
+      "table": "Détail par wilaya",
+      "unknown": "Wilaya inconnue",
+      "unknown_hint": "{n} commandes ont une wilaya absente ou ambiguë, groupées en inconnues.",
+      "footnote": "* moins de {n} résultats de livraison."
+    },
+    "table": {
+      "carrier": "Transporteur",
+      "shipments": "Expéditions",
+      "delivered": "Livrées",
+      "returned": "Retournées",
+      "in_transit": "En transit",
+      "delivery_rate": "Taux de livraison",
+      "return_rate": "Taux de retour",
+      "avg_transit": "Moy. envoi → livraison",
+      "decision": "Décision",
+      "customer": "Client",
+      "phone": "Téléphone",
+      "orders": "Commandes",
+      "value": "Valeur",
+      "product": "Produit",
+      "available": "Disponible",
+      "reserved": "Réservé",
+      "velocity": "Rythme de vente",
+      "days_left": "Jours restants",
+      "state": "État",
+      "wilaya": "Wilaya",
+      "customers": "Clients"
+    },
+    "unavailable": {
+      "shipping_costs": "Coûts d'expédition non affichés : les transporteurs ne transmettent pas encore leurs frais.",
+      "delayed_shipments": "Les transporteurs ne fournissent pas de date prévue : seules les expéditions en transit depuis plus de 7 jours sont signalées.",
+      "acquisition_channel": "La source est l'intégration ayant envoyé la commande ; les canaux marketing ne sont pas suivis."
+    },
+    "insight_title": {
+      "delivery_rate_change": "La livraison réussie a changé",
+      "carrier_high_return": "Un transporteur a plus de retours",
+      "confirmation_slower": "La confirmation ralentit",
+      "confirmation_backlog": "Commandes en attente de confirmation",
+      "stock_attention": "Stock en baisse",
+      "wilaya_high_return": "Refus élevés dans une wilaya",
+      "risk_signal_share": "Un signal de risque fréquent"
+    },
+    "insight": {
+      "delivery_rate_change": "Livraison réussie : {current} % contre {previous} % sur la période précédente ({diff_pp} pts, {sample} résultats).",
+      "carrier_high_return": "{carrier} : {rate} % de retours contre {overall} % pour tous ({sample} résultats).",
+      "confirmation_slower": "Délai moyen de confirmation : {current} contre {previous} ({sample} confirmations).",
+      "confirmation_backlog": "{count} commandes en attente depuis plus de {hours} h.",
+      "stock_attention": "{out_of_stock} en rupture et {low_stock} en stock bas (ex. {examples}).",
+      "wilaya_high_return": "{wilaya} : {rate} % de retours contre {overall} % en moyenne ({sample} résultats).",
+      "risk_signal_share": "« {signal} » a augmenté le score de {share} % des commandes évaluées ({orders} sur {sample})."
+    },
+    "agents": {
+      "title": "Performance des confirmateurs",
+      "hint": "Classés par taux de livraison des commandes qu'ils ont confirmées. Le taux de confirmation se calcule sur les appels conclus par une confirmation ou une annulation, pas sur les commandes.",
+      "error": "Impossible de charger la performance des confirmateurs.",
+      "empty": "Aucun appel de confirmation sur cette période.",
+      "member": "Confirmateur",
+      "calls": "Appels",
+      "confirmed": "Confirmées",
+      "cancelled": "Annulées",
+      "confirm_rate": "Taux de confirmation des appels conclus",
+      "delivered_rate": "Livrées parmi les confirmées",
+      "upsell": "Hausse du montant",
+      "handle": "Durée moyenne de traitement",
+      "system": "Système",
+      "system_whatsapp": "WhatsApp (automatique)",
+      "system_api": "Via API",
+      "owner": "Propriétaire du compte",
+      "unknown": "Membre inconnu",
+      "seconds": "{s} s",
+      "minutes_seconds": "{m} min {s} s"
+    },
+    "cancel_reasons": {
+      "title": "Motifs d'annulation",
+      "hint": "Annulations enregistrées pendant la confirmation sur cette période : {n}.",
+      "hint_loading": "Annulations enregistrées pendant la confirmation sur cette période.",
+      "error": "Impossible de charger les motifs d'annulation.",
+      "empty": "Aucune annulation sur cette période."
+    }
+  },
+  "billing": {
+    "load_error": "Impossible de charger les offres et paiements.",
+    "loading": "Chargement des offres…",
+    "title": "Offres et paiement",
+    "current": "Votre offre",
+    "ends": "se termine le",
+    "free_line": "Vous êtes sur l’offre gratuite. Paiement unique via Chargily (EDAHABIA ou CIB), sans prélèvement automatique.",
+    "interval": "Durée",
+    "monthly": "Mensuel",
+    "yearly": "Annuel",
+    "save_upto": "économisez jusqu’à",
+    "disabled_note": "Le paiement en ligne n’est pas encore activé. Vous pourrez vous abonner ici dès son ouverture.",
+    "free": "Gratuit",
+    "your_plan": "Votre offre",
+    "per_month": "mois",
+    "per_year": "an",
+    "yearly_hint": "ou à l’année avec une remise de",
+    "orders_per_month": "commandes live par mois",
+    "stores_unlimited": "Boutiques illimitées",
+    "stores_one": "Une boutique et une connexion",
+    "shipping": "Expédition automatique et manuelle",
+    "core": "Analyse du risque et confirmation des commandes",
+    "action": {
+      "subscribe": "S’abonner",
+      "renew": "Renouveler",
+      "upgrade": "Passer à cette offre",
+      "unavailable": "Après la fin de votre offre"
+    },
+    "upgrade_note": "Une montée en gamme démarre immédiatement avec un nouveau quota, et la valeur des jours restants de votre offre actuelle devient des jours supplémentaires sur la nouvelle offre. Un renouvellement s'ajoute après la date de fin.",
+    "credits_title": "Paiement à l’usage",
+    "credits_desc": "Crédits de commandes prépayés, utilisés une fois le quota mensuel épuisé, ou seuls sans abonnement. Valables un an à compter de l’achat.",
+    "credits_balance": "Solde actuel",
+    "credits_next_expiry": "Prochaine expiration",
+    "orders": "commandes",
+    "order": "commande",
+    "method": "Moyen de paiement",
+    "edahabia": "EDAHABIA (Algérie Poste)",
+    "cib": "Carte CIB",
+    "secure": "Les données de carte sont saisies sur la page sécurisée de Chargily ; Ordium ne les voit pas.",
+    "history": "Historique des paiements",
+    "history_empty": "Aucun paiement pour l’instant.",
+    "col": {
+      "date": "Date",
+      "item": "Achat",
+      "amount": "Montant",
+      "status": "Statut"
+    },
+    "status": {
+      "pending": "En attente",
+      "paid": "Payé",
+      "failed": "Échoué",
+      "canceled": "Annulé"
+    },
+    "resume": "Terminer le paiement",
+    "attention": "Nous allons vérifier et vous recontacter",
+    "return": {
+      "checking": "Confirmation du paiement auprès de Chargily…",
+      "paid": "Paiement reçu, votre achat est activé. Merci !",
+      "pending": "Confirmation pas encore reçue. L’activation sera automatique dès réception ; actualisez plus tard.",
+      "failed": "Le paiement n’a pas abouti et rien n’a été débité. Vous pouvez réessayer.",
+      "canceled": "Paiement annulé. Rien n’a été débité."
+    },
+    "err": {
+      "downgrade": "Impossible de passer à une offre inférieure avant la fin de l’offre actuelle.",
+      "disabled": "Le paiement en ligne n’est pas activé.",
+      "provider": "Chargily est injoignable. Réessayez dans un instant.",
+      "too_many": "Plusieurs paiements sont en attente. Patientez un peu puis réessayez.",
+      "generic": "Impossible de démarrer le paiement."
+    },
+    "shipping_locked": "L'expédition réelle n'est pas incluse dans l'offre gratuite. Vous pouvez suivre ou annuler les expéditions existantes ; abonnez-vous à une offre payante pour envoyer de nouvelles commandes.",
+    "see_plans": "Voir les offres",
+    "shipping_try_test": "Vous pouvez essayer tout le parcours d'expédition gratuitement en TEST avec le transporteur simulé."
+  },
+  "plans": {
+    "unlimited": "illimité",
+    "soon": "bientôt",
+    "not_in_plan": "Non inclus dans cette offre.",
+    "show_all": "Toutes les fonctionnalités",
+    "show_less": "Afficher moins",
+    "groups": {
+      "volume": "Commandes et consommation",
+      "risk": "Détection des fausses commandes",
+      "confirmation": "Confirmation des commandes",
+      "shipping": "Expédition et stock",
+      "stores": "Boutiques et connexions",
+      "tools": "Rapports et développeurs"
+    },
+    "features": {
+      "orders": {
+        "title": "{n} commandes live par mois",
+        "detail": "Chaque commande réelle (LIVE) est comptée une fois lors de son évaluation. La période démarre le jour de l’abonnement (le 1er du mois pour l’offre gratuite) ; alertes à 80 % et à l’épuisement."
+      },
+      "credits": {
+        "title": "Recharge à l’usage",
+        "detail": "Packs de 250, 1 000 et 3 000 commandes (3 à 4 DA par commande), utilisés une fois le quota mensuel épuisé et valables 12 mois."
+      },
+      "test_free": {
+        "title": "Environnement TEST et simulateur gratuits",
+        "detail": "Un environnement séparé, avec ses propres clés et données, pour tester connexions et règles ; il ne consomme pas votre quota."
+      },
+      "signals": {
+        "title": "{n} signaux de risque",
+        "detail": "Réutilisation du téléphone, de l’appareil et de l’adresse, vélocité des commandes, VPN, proxy et Tor, doublons, quantité ou montant inhabituels pour votre boutique, qualité du nom et du téléphone, incohérence wilaya/commune, historique d’annulations et de retours, etc."
+      },
+      "explained": {
+        "title": "Une décision expliquée par commande",
+        "detail": "Accepter, vérifier ou rejeter, avec un score de 0 à 100 et les signaux qui l’expliquent."
+      },
+      "thresholds": {
+        "title": "Poids et seuils ajustables",
+        "detail": "Modifiez le poids de chaque signal et les seuils de vérification et de rejet selon votre boutique."
+      },
+      "shadow": {
+        "title": "Mode observation (Shadow)",
+        "detail": "Voyez ce qui aurait été rejeté sans bloquer aucune commande, puis activez le blocage quand vous êtes prêt."
+      },
+      "network": {
+        "title": "Contrôle réseau : VPN, proxy, Tor",
+        "detail": "Réputation de l’adresse IP du client via IPQualityScore, lorsque votre boutique la transmet."
+      },
+      "identity": {
+        "title": "Graphe d’identité",
+        "detail": "Relie les commandes qui partagent un téléphone, un appareil ou une adresse pour repérer les identités multiples."
+      },
+      "reputation": {
+        "title": "Réputation entre boutiques",
+        "detail": "Taux d’annulation et de retour liés à un téléphone ou un appareil sur plusieurs boutiques, comme simple signal, sans exposer les données d’aucune boutique. Activée pour les commerçants ayant un historique suffisant."
+      },
+      "phone_lists": {
+        "title": "Listes de numéros bloqués et de confiance",
+        "detail": "Bloquez ou approuvez un numéro ; votre décision prime sur toute évaluation automatique."
+      },
+      "ai_review": {
+        "title": "Ordium AI contre les fausses commandes",
+        "detail": "L’IA d’Ordium lit chaque commande live avec ses signaux et l’historique du client, donne un score de risque de 0 à 100 avec une à trois raisons claires, et propose une action : accepter, confirmer par téléphone, livraison en point relais uniquement, mettre en attente ou rejeter. Elle fonctionne en mode conseil (son avis s’affiche à côté de la décision) ou actif (elle donne la décision finale), sans jamais passer outre vos listes de blocage et de confiance. Les noms des clients ne lui sont pas transmis et le téléphone est masqué. Activation prochaine."
+      },
+      "manual_confirmation": {
+        "title": "Confirmation téléphonique et suivi du résultat",
+        "detail": "Enregistrez confirmé, annulé ou sans réponse avec le motif, et suivez les indicateurs de confirmation ; les résultats affinent l’évaluation."
+      },
+      "whatsapp": {
+        "title": "Confirmation automatique WhatsApp",
+        "detail": "Un message avec boutons Confirmer / Annuler depuis le numéro Ordium, résultat enregistré automatiquement. En attente de l’approbation de Meta."
+      },
+      "auto_dispatch": {
+        "title": "Expédition automatique au transporteur",
+        "detail": "Envoi des commandes acceptées au transporteur (Nitro Express via Ecotrack pour l’instant) après un délai réglable (15 min par défaut) ou après confirmation du client, avec nouvelles tentatives automatiques."
+      },
+      "pending_queue": {
+        "title": "Expédition manuelle et file de décision",
+        "detail": "Approuvez ou rejetez les commandes en attente (vérification, rejet, stock) et expédiez-les en un clic."
+      },
+      "tracking": {
+        "title": "Suivi des colis",
+        "detail": "Synchronisation du statut de chaque colis avec le transporteur toutes les 10 minutes, avec notifications et webhooks."
+      },
+      "inventory": {
+        "title": "Gestion du stock",
+        "detail": "Produits, quantités et mouvements de stock, avec alertes de stock bas ou épuisé."
+      },
+      "stores": {
+        "title": "Boutiques : {n}",
+        "detail": "Chaque boutique a ses commandes, clés et statistiques séparées dans le même compte."
+      },
+      "connections": {
+        "title": "Connexions de boutiques : {n}",
+        "detail": "Shopify, WooCommerce, YouCan, Ayor, Omniterra ou toute boutique via l’API, avec des commandes signées reçues automatiquement."
+      },
+      "analytics": {
+        "title": "Analyses, rapports et export CSV",
+        "detail": "Taux d’acceptation, d’annulation et de retour, performance des règles, et export des commandes en CSV."
+      },
+      "api": {
+        "title": "API et webhooks signés",
+        "detail": "Clés à permissions limitées, jusqu’à 120 requêtes/min par clé LIVE et 600 par compte, webhooks signés avec nouvelles tentatives."
+      },
+      "audit": {
+        "title": "Journal d’audit et notifications",
+        "detail": "Chaque action du compte est journalisée, avec un centre de notifications en direct."
+      }
+    }
+  },
+  "team": {
+    "roles": {
+      "owner": "Propriétaire",
+      "admin": "Administrateur",
+      "confirmation": "Équipe de confirmation",
+      "shipping": "Équipe d’expédition",
+      "viewer": "Lecteur",
+      "custom": "Personnalisé"
+    },
+    "role_desc": {
+      "admin": "Toutes les permissions sauf la facturation.",
+      "confirmation": "Voit les commandes et enregistre le résultat de la confirmation uniquement.",
+      "shipping": "Voit les commandes et gère l’expédition et le stock.",
+      "viewer": "Voit les commandes et les analyses sans rien modifier.",
+      "custom": "Choisissez les permissions vous-même."
+    },
+    "role": "Rôle",
+    "permissions": "Permissions",
+    "load_error": "Impossible de charger l’équipe.",
+    "loading": "Chargement de l’équipe…",
+    "invite_title": "Inviter un membre",
+    "invite_desc": "Nous lui envoyons un e-mail avec un lien pour créer son compte. Il ne voit et ne fait que ce que ses permissions autorisent ; vous pouvez les modifier ou le retirer à tout moment.",
+    "email": "E-mail",
+    "send_invite": "Envoyer l’invitation",
+    "sent": "Invitation envoyée à {email}. Vous pouvez aussi partager le lien directement :",
+    "not_emailed": "L’e-mail n’a pas pu être envoyé à {email}. Partagez-lui ce lien :",
+    "link": "Lien d’invitation",
+    "copy": "Copier le lien",
+    "copied": "Copié",
+    "link_note": "Lien personnel valable 7 jours, annulé en cas de renvoi.",
+    "members": "Membres de l’équipe",
+    "you": "vous",
+    "last_seen": "Dernière activité",
+    "edit": "Permissions",
+    "remove": "Retirer",
+    "save": "Enregistrer les permissions",
+    "saved": "Permissions enregistrées. Elles s’appliquent immédiatement.",
+    "removed": "Membre retiré.",
+    "remove_confirm": "Retirer {name} de l’équipe ? Sa session sera fermée immédiatement et son compte supprimé.",
+    "invitations": "Invitations en attente",
+    "no_invitations": "Aucune invitation en attente.",
+    "expired": "Expirée",
+    "expires": "Expire le",
+    "resend": "Renvoyer",
+    "revoke": "Annuler l’invitation",
+    "err": {
+      "email_has_account": "Cet e-mail a déjà un compte Ordium. Invitez une autre adresse.",
+      "no_permissions": "Choisissez au moins une permission.",
+      "owner": "Le propriétaire ne peut être ni modifié ni retiré.",
+      "self": "Vous ne pouvez pas modifier vos propres permissions ni vous retirer.",
+      "outranks": "Ce membre a des permissions que vous n’avez pas ; vous ne pouvez pas le modifier.",
+      "too_many": "Trop d’invitations en attente. Annulez-en d’abord.",
+      "revoked": "Cette invitation a été annulée.",
+      "cannot_grant": "Vous ne pouvez pas accorder une permission que vous n’avez pas.",
+      "generic": "Opération impossible.",
+      "email": "Saisissez une adresse e-mail valide.",
+      "email_failed": "L’e-mail d’invitation n’a pas pu être envoyé. Vérifiez l’adresse et réessayez."
+    },
+    "perm": {
+      "orders": {
+        "view": {
+          "title": "Voir les commandes",
+          "desc": "Liste et détail des commandes, indicateurs de confirmation, expéditions et stock en lecture seule."
+        },
+        "confirm": {
+          "title": "Confirmer les commandes",
+          "desc": "Enregistrer les appels et le résultat : confirmée, annulée, sans réponse."
+        },
+        "export": {
+          "title": "Exporter les commandes",
+          "desc": "Télécharger un fichier CSV contenant les données clients."
+        }
+      },
+      "analytics": {
+        "view": {
+          "title": "Analyses",
+          "desc": "Vue d’ensemble, analyses et analyse du risque."
+        }
+      },
+      "shipping": {
+        "manage": {
+          "title": "Gérer l’expédition",
+          "desc": "File de décision et colis : approuver, expédier, annuler."
+        }
+      },
+      "inventory": {
+        "manage": {
+          "title": "Gérer le stock",
+          "desc": "Produits, quantités et mouvements de stock."
+        }
+      },
+      "settings": {
+        "manage": {
+          "title": "Paramètres",
+          "desc": "Boutiques, connexions, règles de risque, confirmation, transporteurs et listes de numéros."
+        }
+      },
+      "developers": {
+        "manage": {
+          "title": "Développeurs",
+          "desc": "Clés API, webhooks, journal d’audit et commande de test."
+        }
+      },
+      "billing": {
+        "manage": {
+          "title": "Facturation",
+          "desc": "Offres, paiement et crédits."
+        }
+      },
+      "team": {
+        "manage": {
+          "title": "Gérer l’équipe",
+          "desc": "Inviter, modifier et retirer des membres (sans dépasser ses propres droits)."
+        }
+      }
+    },
+    "sent_email_only": "Invitation envoyée à {email}. Demandez-lui d’ouvrir le lien reçu par e-mail (valable 7 jours).",
+    "read_only": "Vous avez un accès en lecture seule."
+  },
+  "invite": {
+    "loading": "Vérification de l’invitation…",
+    "invalid_title": "Invitation invalide",
+    "invalid": "Cette invitation est invalide ou a expiré. Demandez au propriétaire de la boutique de vous en envoyer une nouvelle.",
+    "to_login": "Se connecter",
+    "title": "Rejoindre l’équipe {org}",
+    "subtitle_by": "{name} vous a invité avec le rôle « {role} ».",
+    "subtitle": "Vous êtes invité avec le rôle « {role} ».",
+    "submit": "Créer mon compte et rejoindre",
+    "terms": "En créant le compte, vous acceptez les conditions d’utilisation et la politique de confidentialité.",
+    "err": {
+      "name": "Saisissez votre prénom et votre nom.",
+      "password": "Le mot de passe ne respecte pas les règles ci-dessous.",
+      "confirm": "Les mots de passe ne correspondent pas.",
+      "has_account": "Cet e-mail a déjà un compte. Connectez-vous ou demandez une invitation pour une autre adresse.",
+      "generic": "Impossible de créer le compte pour le moment. Réessayez."
+    }
   }
 }

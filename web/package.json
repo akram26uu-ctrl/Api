@@ -5,11 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
-    "build": "vite build",
+    "build": "vite build && vite build --ssr src/entry-prerender.tsx --outDir dist-ssr && node prerender.mjs && node precompress.mjs",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "validate:web": "node scripts-web-validation.mjs"
+    "validate:web": "node scripts-web-validation.mjs",
+    "test": "vitest run",
+    "test:tz": "TZ=America/Los_Angeles vitest run && TZ=Asia/Tokyo vitest run"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -27,6 +29,7 @@
     "vite": "^6.2.3"
   },
   "devDependencies": {
+    "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.25.0",
@@ -34,6 +37,6 @@
     "tsx": "^4.21.0",
     "typescript": "~5.8.2",
     "vite": "^6.2.3",
-    "@types/express": "^4.17.21"
+    "vitest": "3.2.4"
   }
 }

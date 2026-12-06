@@ -129,3 +129,42 @@ def test_client_ip_trusts_reported_ip_only_from_internal_proxy(monkeypatch):
     assert client_ip(proxied) == "41.111.2.3"
     assert client_ip(direct) == "203.0.113.7"
     assert client_ip(garbage) == "172.18.0.5"
+
+
+def _fake_dashboard_keys(monkeypatch):
+    monkeypatch.setattr(auth_routes, "_rate_limit", lambda *args, **kwargs: None)
+    monkeypatch.setattr(auth_routes, "_dashboard_keys_for_user", lambda *a, **k: ((uuid4(), "test-key"), (uuid4(), "live-key")))
+    monkeypatch.setattr(auth_routes, "_revoke_session_dashboard_keys", lambda *a, **k: None)
+
+
+def test_signing_in_again_revokes_the_session_the_browser_already_had(monkeypatch):
+    _fake_dashboard_keys(monkeypatch)
+    old_raw, old_id, _ = _user_with_session(expires_in=timedelta(days=1))
+    _, _, other_email = _user_with_session(expires_in=timedelta(days=1), password="Correct-Password-123")
+    browser = TestClient(app)
+    browser.cookies.set("ordium_session", old_raw)
+    signed_in = browser.post("/api/v1/auth/login", json={"email": other_email, "password": "Correct-Password-123"})
+    assert signed_in.status_code == 200
+    assert _session(old_id).revoked_at is not None
+    stale = TestClient(app)
+    stale.cookies.set("ordium_session", old_raw)
+    assert stale.get("/api/v1/auth/me").status_code == 401
+    assert browser.get("/api/v1/auth/me").status_code == 200
+
+
+def test_password_change_rotates_the_current_session_cookie(monkeypatch):
+    _fake_dashboard_keys(monkeypatch)
+    old_raw, old_id, _ = _user_with_session(expires_in=timedelta(days=1), password="Correct-Password-123")
+    browser = TestClient(app)
+    browser.cookies.set("ordium_session", old_raw)
+    changed = browser.post("/api/v1/auth/change-password", json={"current_password": "Correct-Password-123", "new_password": "Brand-New-Password-456"})
+    assert changed.status_code == 204, changed.text
+    new_raw = changed.cookies.get("ordium_session")
+    assert new_raw and new_raw != old_raw
+    assert _session(old_id).revoked_at is not None
+    stolen_copy = TestClient(app)
+    stolen_copy.cookies.set("ordium_session", old_raw)
+    assert stolen_copy.get("/api/v1/auth/me").status_code == 401
+    fresh = TestClient(app)
+    fresh.cookies.set("ordium_session", new_raw)
+    assert fresh.get("/api/v1/auth/me").status_code == 200

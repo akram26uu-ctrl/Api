@@ -2,20 +2,58 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.core.business_context import product_category as _category
 
 
-class ProductCreate(BaseModel):
+class _CategoryField(BaseModel):
+    # Product type (PRODUCT_CATEGORIES code or an alias). Empty: the store's main type.
+    category: str | None = Field(default=None, max_length=50)
+
+    @field_validator("category")
+    @classmethod
+    def known_category(cls, value: str | None) -> str | None:
+        return _category(value)
+
+
+class ProductCreate(_CategoryField):
     sku: str = Field(min_length=1, max_length=100)
     name: str = Field(min_length=1, max_length=255)
     fulfillment: Literal["carrier", "merchant"] = "merchant"
     weight_grams: int | None = Field(default=None, ge=0)
 
 
-class ProductUpdate(BaseModel):
+class ProductUpdate(_CategoryField):
+    sku: str | None = Field(default=None, min_length=1, max_length=100)
     name: str | None = Field(default=None, min_length=1, max_length=255)
     fulfillment: Literal["carrier", "merchant"] | None = None
     weight_grams: int | None = Field(default=None, ge=0)
+
+
+class BulkProductItem(_CategoryField):
+    sku: str = Field(max_length=100)
+    name: str = Field(min_length=1, max_length=255)
+    fulfillment: Literal["carrier", "merchant"] = "merchant"
+    weight_grams: int | None = Field(default=None, ge=0)
+
+
+class ProductBulkCreate(BaseModel):
+    items: list[BulkProductItem] = Field(min_length=1, max_length=200)
+    carrier_account_id: UUID | None = None
+
+
+class StockSet(BaseModel):
+    quantity: int | None = Field(ge=0)  # required; null stops tracking
+    # A delivery-company warehouse (e.g. an Ecotrack account's stock); none = the merchant's location.
+    warehouse_id: UUID | None = None
+
+
+class StockSetResponse(BaseModel):
+    product_id: UUID
+    tracked: bool
+    on_hand: int
+    reserved: int
 
 
 class ProductLinkCreate(BaseModel):
@@ -32,7 +70,22 @@ class ProductResponse(BaseModel):
     name: str
     fulfillment: str
     weight_grams: int | None = None
+    category: str | None = None
     created_at: datetime
+
+
+class ProductLinkResponse(BaseModel):
+    carrier_account_id: UUID
+    external_product_id: str
+
+
+class ProductListItem(ProductResponse):
+    links: list[ProductLinkResponse] = []
+
+
+class ProductBulkResponse(BaseModel):
+    created: list[ProductResponse]
+    skipped: list[str]
 
 
 class UnmappedProduct(BaseModel):

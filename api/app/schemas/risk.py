@@ -17,6 +17,9 @@ class RiskExplanationResponse(BaseModel):
     identity_confidence: int = 0
     identity_match_reasons: list[str] = Field(default_factory=list)
     business_context: dict = Field(default_factory=dict)
+    # How much of the delivery location matches the official wilaya/commune
+    # list: level "full" | "partial" | "none" (see algeria_geo.verify_location).
+    address_verification: dict | None = None
 
 
 class RiskAssessmentResponse(BaseModel):
@@ -31,3 +34,5 @@ class RiskAssessmentResponse(BaseModel):
     execution_time_ms: float | None = None
     explanation: RiskExplanationResponse | None = None
     events: list[RiskEventResponse]
+    # "pending" while a language-model review is queued for this order.
+    ai_review: str | None = None

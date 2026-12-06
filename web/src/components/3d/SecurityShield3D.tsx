@@ -37,7 +37,7 @@ export const SecurityShield3D: React.FC<SecurityShield3DProps> = ({ className = 
     // Geodesic Shield Barrier Structure
     const shieldGeo = new THREE.IcosahedronGeometry(3, 1);
     const shieldMat = new THREE.MeshStandardMaterial({
-      color: 0x6C5CE7,
+      color: 0x22D3EE,
       emissive: 0x22D3EE,
       emissiveIntensity: 0.2,
       wireframe: true,

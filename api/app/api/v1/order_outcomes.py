@@ -19,7 +19,8 @@ from app.repositories.order_outcome_repository import (
 from app.repositories.risk_assessment_repository import RiskAssessmentRepository
 from app.services.risk_evaluation_service import RiskEvaluationService
 from app.services.audit_service import AuditService
-from app.services.outcome_service import OutcomeExists, cancel_order_shipment, record_outcome
+from app.core.outcomes import is_bad_outcome
+from app.services.outcome_service import OutcomeExists, cancel_order_shipment, reassess_linked_orders, record_outcome
 from app.services.webhook_service import WebhookService
 from app.schemas.order_outcome import (
     OrderOutcomeCreate,
@@ -157,6 +158,7 @@ def update_order_outcome(
         raise HTTPException(422, "occurred_at cannot be earlier than order creation time")
 
     old_status = outcome.outcome_status
+    previous_reason = outcome.reason
     outcome.outcome_status = data.outcome_status
     if data.source is not None:
         outcome.source = data.source
@@ -190,6 +192,9 @@ def update_order_outcome(
     if data.outcome_status == "cancelled":
         db.flush()
         cancel_order_shipment(db, order)
+    if is_bad_outcome(outcome.outcome_status, outcome.reason) and not is_bad_outcome(old_status, previous_reason):
+        db.flush()
+        reassess_linked_orders(db, order)
     db.commit()
     db.refresh(outcome)
     return outcome_to_response(outcome)

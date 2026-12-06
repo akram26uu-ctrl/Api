@@ -41,6 +41,13 @@ const SIGNALS: Record<string, Labels> = {
   suspicious_phone_number: { ar: 'رقم هاتف مريب', fr: 'Numéro de téléphone suspect', en: 'Suspicious phone number' },
   address_location_mismatch: { ar: 'البلدية لا تتبع الولاية', fr: 'Commune hors de la wilaya', en: 'Commune outside the wilaya' },
   trusted_customer_history: { ar: 'زبون موثوق: طلبات سابقة سُلّمت', fr: 'Client fiable : commandes déjà livrées', en: 'Trusted buyer: past orders delivered' },
+  phone_blocklisted: { ar: 'رقم حظرته أنت', fr: 'Numéro que vous avez bloqué', en: 'Number you blocked' },
+  phone_trustlisted: { ar: 'رقم وثقت به أنت', fr: 'Numéro que vous avez marqué fiable', en: 'Number you trusted' },
+  remote_delivery_zone: { ar: 'توصيل إلى ولاية بعيدة جدًا', fr: 'Livraison vers une wilaya très éloignée', en: 'Delivery to a very remote wilaya' },
+  unanswered_confirmations: { ar: 'رقم لا يرد على طلبات التأكيد', fr: 'Numéro qui ne répond pas aux confirmations', en: 'Number that ignores confirmation requests' },
+  address_unverified: { ar: 'ولاية أو بلدية غير موجودة في القائمة الرسمية', fr: 'Wilaya ou commune absente de la liste officielle', en: 'Wilaya or commune not in the official list' },
+  global_phone_trust: { ar: 'رقم يستلم طلباته لدى متاجر أخرى', fr: 'Numéro qui reçoit ses commandes ailleurs', en: 'Number that accepts deliveries at other stores' },
+  ai_review: { ar: 'رأي الذكاء الاصطناعي', fr: 'Avis de l’IA', en: 'AI review' },
 };
 
 export function riskSignalLabel(code: string, language: Language | string): string {

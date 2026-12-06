@@ -361,6 +361,8 @@ def test_confirmation_settings_roundtrip():
                              json={"whatsapp_enabled": True, "decisions": ["review"], "auto_update_status": False})
         assert updated.status_code == 200, updated.text
         assert updated.json() == {"whatsapp_enabled": True, "decisions": ["review"], "auto_update_status": False,
+                                  "max_attempts": 4, "retry_interval_minutes": 120, "call_hours_start": "08:00",
+                                  "call_hours_end": "21:00", "on_max_attempts": "unreachable",
                                   "provider_configured": True, "scope": "merchant"}
         bad = client.put("/api/v1/confirmation-settings", headers=headers,
                          json={"whatsapp_enabled": True, "decisions": ["maybe"], "auto_update_status": True})

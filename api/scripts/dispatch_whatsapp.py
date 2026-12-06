@@ -84,9 +84,13 @@ def dispatch_once() -> bool:
             message.status = "failed"
             message.last_error = (result.error or "unknown")[:255]
             logger.warning("WhatsApp send failed permanently id=%s error=%s", message.id, result.error)
+            followup = message.kind == "unreachable"
             notify(db, merchant_id=order.merchant_id, environment=order.environment, store_id=order.store_id,
-                   kind="order.whatsapp_failed", severity="warning", title="WhatsApp confirmation not sent",
-                   message=f"The confirmation message for order {order.external_order_id} could not be sent ({message.last_error}). Confirm it by phone.",
+                   kind="order.whatsapp_followup_failed" if followup else "order.whatsapp_failed", severity="warning",
+                   title="WhatsApp follow-up not sent" if followup else "WhatsApp confirmation not sent",
+                   message=(f"The WhatsApp follow-up for order {order.external_order_id} could not be sent ({message.last_error})."
+                            if followup else
+                            f"The confirmation message for order {order.external_order_id} could not be sent ({message.last_error}). Confirm it by phone."),
                    resource_type="order", resource_id=order.id,
                    metadata={"order_id": str(order.id), "external_order_id": order.external_order_id, "error": message.last_error},
                    dedupe=True)
